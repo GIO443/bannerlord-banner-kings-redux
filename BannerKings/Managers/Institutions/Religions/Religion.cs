@@ -124,8 +124,10 @@ namespace BannerKings.Managers.Institutions.Religions
 
         public void AddClergyman(Settlement settlement, Hero hero)
         {
+            if (settlement == null || hero == null || Faith == null) return;
             var clergyman = new Clergyman(hero, Faith.GetIdealRank(settlement));
             clergy[settlement] = clergyman;
+            BannerKingsConfig.Instance.ReligionsManager?.ExecuteAddToReligion(hero, this);
         }
 
         public Clergyman GetClergyman(Settlement settlement)

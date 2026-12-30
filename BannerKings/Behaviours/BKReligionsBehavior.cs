@@ -262,6 +262,8 @@ namespace BannerKings.Behaviours
 
         private void CleanClergymen(Settlement settlement, Religion religion)
         {
+            if (settlement?.Notables == null || religion == null) return;
+
             List<Hero> toRemove = new List<Hero>();
             int count = settlement.Notables.Count(x => x.IsPreacher);
             if (count > 1)
@@ -281,7 +283,16 @@ namespace BannerKings.Behaviours
             else if (count == 1)
             {
                 var hero = settlement.Notables.First(x => x.IsPreacher);
-                religion.AddClergyman(settlement, hero);
+                // Do not overwrite an existing live clergyman already registered
+                // for this religion at this settlement, and do not steal a
+                // clergyman belonging to another religion.
+                bool hasLiveClergyman = religion.Clergy.TryGetValue(settlement, out var existing)
+                    && existing?.Hero != null
+                    && existing.Hero.IsAlive;
+                if (!hasLiveClergyman && !BannerKingsConfig.Instance.ReligionsManager.IsPreacher(hero))
+                {
+                    religion.AddClergyman(settlement, hero);
+                }
             }
 
             if (toRemove.Count > 0)
@@ -488,7 +499,7 @@ namespace BannerKings.Behaviours
         {
             starter.AddDialogLine("bk_preacher_introduction", "lord_introduction", "lord_start",
                 "{=erGoiFgH}{CLERGYMAN_GREETING}",
-                OnConditionClergymanGreeting, null);
+                OnConditionClergymanGreeting, null, 120);
 
             starter.AddPlayerLine("bk_question_preaching", "hero_main_options", "bk_preacher_asked_preaching",
                 "{=B9ei3RAA}What are you preaching?",
@@ -547,21 +558,27 @@ namespace BannerKings.Behaviours
                 "{=6d9H5id0}{CLERGYMAN_INDUCTION_LAST}",
                 IsPreacher, InductionOnConsequence);
 
-            starter.AddPlayerLine("bk_question_induction", "hero_main_options", "bk_preacher_asked_topics",
+            starter.AddPlayerLine("bk_question_topics", "hero_main_options", "bk_preacher_asked_topics",
                "{=MwCfjHL6}Can I learn about specific topics?",
                IsPreacher,
                () =>
                {
-                   Religion rel = BannerKingsConfig.Instance.ReligionsManager.GetClergymanReligion(
-                   BannerKingsConfig.Instance.ReligionsManager.GetClergymanFromHeroHero(Hero.OneToOneConversationHero));
+                   var clergyman = BannerKingsConfig.Instance.ReligionsManager.GetClergymanFromHeroHero(Hero.OneToOneConversationHero);
+                   Religion rel = clergyman != null ? BannerKingsConfig.Instance.ReligionsManager.GetClergymanReligion(clergyman) : null;
 
                    List<Divinity> divinities = new List<Divinity>(4);
-                   divinities.Add(rel.Faith.MainGod);
-                   foreach (var god in rel.Faith.GetSecondaryDivinities()) divinities.Add(god);
+                   if (rel?.Faith != null)
+                   {
+                       if (rel.Faith.MainGod != null) divinities.Add(rel.Faith.MainGod);
+                       foreach (var god in rel.Faith.GetSecondaryDivinities())
+                       {
+                           if (god != null) divinities.Add(god);
+                       }
+                   }
                    ConversationSentence.SetObjectsToRepeatOver(divinities, 5);
                });
 
-            starter.AddDialogLine("bk_answer_induction_1", 
+            starter.AddDialogLine("bk_answer_topics_1", 
                 "bk_preacher_asked_topics",
                 "bk_preacher_asked_topics_options",
                 "{=69KyJPSL}{CLERGYMAN_TOPICS}",
@@ -582,14 +599,16 @@ namespace BannerKings.Behaviours
                 () =>
                 {
                     Divinity divinity = ConversationSentence.CurrentProcessedRepeatObject as Divinity;
+                    if (divinity?.Name == null) return false;
                     ConversationSentence.SelectedRepeatLine.SetTextVariable("DIVINITY_NAME", divinity.Name);
                     return divinity.Dialogue != null;
                 },
                 () =>
                 {
                     Divinity divinity = ConversationSentence.SelectedRepeatObject as Divinity;
-                    MBTextManager.SetTextVariable("DIVINITY_TEXT", divinity.Dialogue);
-                    MBTextManager.SetTextVariable("DIVINITY_LAST_TEXT", divinity.LastDialogue);
+                    if (divinity == null) return;
+                    MBTextManager.SetTextVariable("DIVINITY_TEXT", divinity.Dialogue ?? TextObject.GetEmpty());
+                    MBTextManager.SetTextVariable("DIVINITY_LAST_TEXT", divinity.LastDialogue ?? TextObject.GetEmpty());
                 }, 100,
                 null);
 
@@ -684,8 +703,13 @@ namespace BannerKings.Behaviours
 
         private bool InductionOnClickable(out TextObject hintText)
         {
-            var clergyman = ReligionsManager.GetClergymanFromHeroHero(Hero.OneToOneConversationHero);
-            var religion = ReligionsManager.GetClergymanReligion(clergyman);
+            var clergyman = ReligionsManager?.GetClergymanFromHeroHero(Hero.OneToOneConversationHero);
+            var religion = clergyman != null ? ReligionsManager.GetClergymanReligion(clergyman) : null;
+            if (religion?.Faith == null)
+            {
+                hintText = TextObject.GetEmpty();
+                return false;
+            }
             var playerReligion = ReligionsManager.GetHeroReligion(Hero.MainHero);
             TextObject faithText = TextObject.GetEmpty();
             if (playerReligion != null)
@@ -772,11 +796,16 @@ namespace BannerKings.Behaviours
 
         private bool BlessingOnClickable(out TextObject hintText)
         {
-            var clergyman = ReligionsManager.GetClergymanFromHeroHero(Hero.OneToOneConversationHero);
-            var religion = ReligionsManager.GetClergymanReligion(clergyman);
+            var clergyman = ReligionsManager?.GetClergymanFromHeroHero(Hero.OneToOneConversationHero);
+            var religion = clergyman != null ? ReligionsManager.GetClergymanReligion(clergyman) : null;
+            if (religion?.Faith == null)
+            {
+                hintText = TextObject.GetEmpty();
+                return false;
+            }
             var playerReligion = ReligionsManager.GetHeroReligion(Hero.MainHero);
 
-            if (playerReligion == null || religion.Faith.GetId() != playerReligion.Faith.GetId())
+            if (playerReligion == null || playerReligion.Faith == null || religion.Faith.GetId() != playerReligion.Faith.GetId())
             {
                 hintText = new TextObject("{=vE0bYBmL}You do not adhere to the {FAITH} faith.")
                     .SetTextVariable("FAITH", religion.Faith.GetFaithName());
@@ -784,12 +813,20 @@ namespace BannerKings.Behaviours
             }
 
             var anyPossible = false;
-            var minPiety = 300f;
+            var minPiety = float.MaxValue;
             if (playerReligion != null)
             {
                 var piety = ReligionsManager.GetPiety(playerReligion, Hero.MainHero);
-                foreach (var divinity in religion.Faith.GetSecondaryDivinities())
+                var divinities = new List<Divinity>(religion.Faith.GetSecondaryDivinities());
+                var mainDivinity = religion.Faith.GetMainDivinity();
+                if (mainDivinity != null)
                 {
+                    divinities.Add(mainDivinity);
+                }
+
+                foreach (var divinity in divinities)
+                {
+                    if (divinity == null) continue;
                     var cost = divinity.BlessingCost(Hero.MainHero, playerReligion.Faith);
                     var optionPossible = piety >= cost;
                     if (optionPossible)
@@ -803,6 +840,8 @@ namespace BannerKings.Behaviours
                     }
                 }
             }
+
+            if (minPiety == float.MaxValue) minPiety = 300f;
 
             if (!anyPossible)
             {
@@ -828,14 +867,25 @@ namespace BannerKings.Behaviours
         private bool RitesOnClickable(out TextObject hintText)
         {
             var clergyman =
-                ReligionsManager.GetClergymanFromHeroHero(Hero.OneToOneConversationHero);
-            var religion = ReligionsManager.GetClergymanReligion(clergyman);
+                ReligionsManager?.GetClergymanFromHeroHero(Hero.OneToOneConversationHero);
+            var religion = clergyman != null ? ReligionsManager.GetClergymanReligion(clergyman) : null;
+            if (religion?.Faith == null)
+            {
+                hintText = TextObject.GetEmpty();
+                return false;
+            }
             Religion playerReligion = ReligionsManager.GetHeroReligion(Hero.MainHero);
 
-            if (playerReligion == null || religion.Faith.GetId() != playerReligion.Faith.GetId())
+            if (playerReligion == null || playerReligion.Faith == null || religion.Faith.GetId() != playerReligion.Faith.GetId())
             {
                 hintText = new TextObject("{=vE0bYBmL}You do not adhere to the {FAITH} faith.")
                     .SetTextVariable("FAITH", religion.Faith.GetFaithName());
+                return false;
+            }
+
+            if (religion.Rites == null || religion.Rites.Count == 0)
+            {
+                hintText = new TextObject("{=!}This faith does not practice any rites.");
                 return false;
             }
 
@@ -933,9 +983,23 @@ namespace BannerKings.Behaviours
         }
 
 
-        private bool IsPreacher() => Hero.OneToOneConversationHero.IsPreacher &&
-                   BannerKingsConfig.Instance.ReligionsManager != null &&
-                   ReligionsManager.IsPreacher(Hero.OneToOneConversationHero);
+        private bool IsPreacher()
+        {
+            var hero = Hero.OneToOneConversationHero;
+            if (hero == null || !hero.IsPreacher || BannerKingsConfig.Instance.ReligionsManager == null)
+            {
+                return false;
+            }
+
+            if (!ReligionsManager.TryEnsureClergyman(hero))
+            {
+                return false;
+            }
+
+            var clergyman = ReligionsManager.GetClergymanFromHeroHero(hero);
+            var religion = clergyman != null ? ReligionsManager.GetClergymanReligion(clergyman) : null;
+            return religion?.Faith != null;
+        }
 
         private bool OnConditionClergymanGreeting()
         {
@@ -944,35 +1008,40 @@ namespace BannerKings.Behaviours
                 return false;
             }
 
-            InitializePreacherTexts();
-            return true;
+            return InitializePreacherTexts();
         }
 
-        private void InitializePreacherTexts()
+        private bool InitializePreacherTexts()
         {
             var clergyman =
                 ReligionsManager.GetClergymanFromHeroHero(Hero.OneToOneConversationHero);
-            var religion = ReligionsManager.GetClergymanReligion(clergyman);
+            var religion = clergyman != null ? ReligionsManager.GetClergymanReligion(clergyman) : null;
+            if (clergyman == null || religion?.Faith == null)
+            {
+                return false;
+            }
+
             var greeting = ReligionsManager.IsReligionMember(Hero.MainHero, religion)
                 ? religion.Faith.GetClergyGreetingInducted(clergyman.Rank)
                 : religion.Faith.GetClergyGreeting(clergyman.Rank);
 
-            MBTextManager.SetTextVariable("CLERGYMAN_GREETING", greeting);
+            MBTextManager.SetTextVariable("CLERGYMAN_GREETING", greeting ?? TextObject.GetEmpty());
             MBTextManager.SetTextVariable("CLERGYMAN_PREACHING",
-                religion.Faith.GetClergyPreachingAnswer(clergyman.Rank));
+                religion.Faith.GetClergyPreachingAnswer(clergyman.Rank) ?? TextObject.GetEmpty());
             MBTextManager.SetTextVariable("CLERGYMAN_PREACHING_LAST",
-                religion.Faith.GetClergyPreachingAnswerLast(clergyman.Rank));
-            MBTextManager.SetTextVariable("CLERGYMAN_FAITH", religion.Faith.GetClergyProveFaith(clergyman.Rank));
+                religion.Faith.GetClergyPreachingAnswerLast(clergyman.Rank) ?? TextObject.GetEmpty());
+            MBTextManager.SetTextVariable("CLERGYMAN_FAITH", religion.Faith.GetClergyProveFaith(clergyman.Rank) ?? TextObject.GetEmpty());
             MBTextManager.SetTextVariable("CLERGYMAN_FAITH_LAST",
-                religion.Faith.GetClergyProveFaithLast(clergyman.Rank));
+                religion.Faith.GetClergyProveFaithLast(clergyman.Rank) ?? TextObject.GetEmpty());
             MBTextManager.SetTextVariable("CLERGYMAN_FAITH_FORBIDDEN",
-                religion.Faith.GetClergyForbiddenAnswer(clergyman.Rank));
+                religion.Faith.GetClergyForbiddenAnswer(clergyman.Rank) ?? TextObject.GetEmpty());
             MBTextManager.SetTextVariable("CLERGYMAN_FAITH__FORBIDDEN_LAST",
-                religion.Faith.GetClergyForbiddenAnswerLast(clergyman.Rank));
-            MBTextManager.SetTextVariable("CLERGYMAN_INDUCTION", religion.Faith.GetClergyInduction(clergyman.Rank));
+                religion.Faith.GetClergyForbiddenAnswerLast(clergyman.Rank) ?? TextObject.GetEmpty());
+            MBTextManager.SetTextVariable("CLERGYMAN_INDUCTION", religion.Faith.GetClergyInduction(clergyman.Rank) ?? TextObject.GetEmpty());
             MBTextManager.SetTextVariable("CLERGYMAN_INDUCTION_LAST",
-                religion.Faith.GetClergyInductionLast(clergyman.Rank));
-            MBTextManager.SetTextVariable("CLERGYMAN_BLESSING_ACTION", religion.Faith.GetBlessingAction());
+                religion.Faith.GetClergyInductionLast(clergyman.Rank) ?? TextObject.GetEmpty());
+            MBTextManager.SetTextVariable("CLERGYMAN_BLESSING_ACTION", religion.Faith.GetBlessingAction() ?? TextObject.GetEmpty());
+            return true;
         }
     }
 }
