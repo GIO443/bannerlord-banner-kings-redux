@@ -82,7 +82,7 @@ namespace BannerKings.Behaviours
                 return;
             }
             IFaction mapFaction = mobileParty.MapFaction;
-            if (mobileParty.IsMilitia || mobileParty.IsCaravan || mobileParty.IsVillager || (!mapFaction.IsMinorFaction && !mapFaction.IsKingdomFaction && (mobileParty.LeaderHero == null || !mobileParty.LeaderHero.IsLord)))
+            if (mapFaction == null || mobileParty.IsMilitia || mobileParty.IsCaravan || mobileParty.IsVillager || (!mapFaction.IsMinorFaction && !mapFaction.IsKingdomFaction && (mobileParty.LeaderHero == null || !mobileParty.LeaderHero.IsLord)))
             {
                 return;
             }
@@ -109,8 +109,11 @@ namespace BannerKings.Behaviours
             // for free (non-army) lord parties, which is where they add value.
             if (mobileParty.Army != null) return;
 
-            if (mobileParty.CurrentSettlement != null && mobileParty.CurrentSettlement.OwnerClan == mobileParty.ActualClan && 
-                !mobileParty.MapFaction.IsKingdomAtWar())
+            if (mobileParty.CurrentSettlement != null
+                && (mobileParty.CurrentSettlement.IsVillage || mobileParty.CurrentSettlement.IsFortification)
+                && mobileParty.CurrentSettlement.OwnerClan != null
+                && mobileParty.CurrentSettlement.OwnerClan == mobileParty.ActualClan
+                && !mobileParty.MapFaction.IsKingdomAtWar())
             {
                 if (MBRandom.RandomFloat < 0.9f)
                 {
@@ -169,7 +172,7 @@ namespace BannerKings.Behaviours
                 {
                     float item5 = keyValuePair.Key.Item1;
                     Settlement value = keyValuePair.Value;
-                    if (item5 < 250f && item5 < num10 && (float)value.ItemRoster.TotalFood > num4 * 2f)
+                    if (item5 < 250f && item5 < num10 && (float)(value.ItemRoster?.TotalFood ?? 0) > num4 * 2f)
                     {
                         num10 = item5;
                     }
@@ -231,7 +234,7 @@ namespace BannerKings.Behaviours
                     {
                         num20 = MathF.Pow(num19, MathF.Pow(0.6f / MathF.Max(0.15f, item), 0.3f));
                     }
-                    int? num21 = (currentSettlementOfMobilePartyForAICalculation != null) ? new int?(currentSettlementOfMobilePartyForAICalculation.ItemRoster.TotalFood) : null;
+                    int? num21 = (currentSettlementOfMobilePartyForAICalculation?.ItemRoster != null) ? new int?(currentSettlementOfMobilePartyForAICalculation.ItemRoster.TotalFood) : null;
                     int num22 = item4 / Campaign.Current.Models.MobilePartyFoodConsumptionModel.NumberOfMenOnMapToEatOneFood * 3;
                     bool flag = (num21.GetValueOrDefault() > num22 & num21 != null) || num3 > (float)(item4 / Campaign.Current.Models.MobilePartyFoodConsumptionModel.NumberOfMenOnMapToEatOneFood);
                     float num23 = (float)item3 / (float)item4;
@@ -257,7 +260,7 @@ namespace BannerKings.Behaviours
                         float num29 = 3f - Math.Min(3f, Math.Max(0f, num27 - 1f));
                         float num30 = num28 + 20f * (float)(value2.IsTown ? 2 : 1) * ((num18 > 100f) ? 1f : (num18 / 100f));
                         int val = (int)((float)(num5 - 100) / Campaign.Current.Models.PartyFoodBuyingModel.LowCostFoodPriceAverage);
-                        num26 += num29 * num29 * 0.093f * ((num27 < 2f) ? (1f + 0.5f * (2f - num27)) : 1f) * (float)Math.Pow((double)(Math.Min(num30, (float)Math.Min(val, value2.ItemRoster.TotalFood)) / num30), 0.5);
+                        num26 += num29 * num29 * 0.093f * ((num27 < 2f) ? (1f + 0.5f * (2f - num27)) : 1f) * (float)Math.Pow((double)(Math.Min(num30, (float)Math.Min(val, value2.ItemRoster?.TotalFood ?? 0)) / num30), 0.5);
                     }
                     float num31 = 0f;
                     int num32 = 0;
@@ -265,7 +268,7 @@ namespace BannerKings.Behaviours
                     if (item < 1f && true) // CanPayMoreWage removed in 1.3.x
                     {
                         // 1.4 removed Settlement.NumberOfLordPartiesAt/Targeting — compute directly.
-                        num32 = value2.Parties.Count(p => p.IsLordParty);
+                        num32 = value2.Parties != null ? value2.Parties.Count(p => p.IsLordParty) : 0;
                         lordPartyTargetCounts.TryGetValue(value2, out num33);
                         if (currentSettlementOfMobilePartyForAICalculation == value2)
                         {
@@ -326,11 +329,11 @@ namespace BannerKings.Behaviours
                         break;
                     }
                     int num41 = mobileParty.PrisonRoster.TotalRegulars;
-                    if (mobileParty.PrisonRoster.TotalHeroes > 0)
+                    if (mobileParty.PrisonRoster.TotalHeroes > 0 && value2.MapFaction != null)
                     {
                         foreach (TroopRosterElement troopRosterElement in mobileParty.PrisonRoster.GetTroopRoster())
                         {
-                            if (troopRosterElement.Character.IsHero && troopRosterElement.Character.HeroObject.Clan.IsAtWarWith(value2.MapFaction))
+                            if (troopRosterElement.Character.IsHero && troopRosterElement.Character.HeroObject?.Clan != null && troopRosterElement.Character.HeroObject.Clan.IsAtWarWith(value2.MapFaction))
                             {
                                 num41 += 6;
                             }
@@ -348,11 +351,11 @@ namespace BannerKings.Behaviours
                         foreach (MobileParty mobileParty4 in mobileParty.Army.LeaderParty.AttachedParties)
                         {
                             num41 += mobileParty4.PrisonRoster.TotalRegulars;
-                            if (mobileParty4.PrisonRoster.TotalHeroes > 0)
+                            if (mobileParty4.PrisonRoster.TotalHeroes > 0 && value2.MapFaction != null)
                             {
                                 foreach (TroopRosterElement troopRosterElement2 in mobileParty4.PrisonRoster.GetTroopRoster())
                                 {
-                                    if (troopRosterElement2.Character.IsHero && troopRosterElement2.Character.HeroObject.Clan.IsAtWarWith(value2.MapFaction))
+                                    if (troopRosterElement2.Character.IsHero && troopRosterElement2.Character.HeroObject?.Clan != null && troopRosterElement2.Character.HeroObject.Clan.IsAtWarWith(value2.MapFaction))
                                     {
                                         num41 += 6;
                                     }
@@ -360,7 +363,7 @@ namespace BannerKings.Behaviours
                             }
                         }
                     }
-                    float num44 = value2.IsFortification ? (1f + 2f * (float)(num41 / num8)) : 1f;
+                    float num44 = (value2.IsFortification && num8 > 0) ? (1f + 2f * (float)(num41 / num8)) : 1f;
                     float num45 = 1f;
                     // NumberOfRecentFleeingFromAParty removed in 1.3.x
                     float num47 = 1f;
@@ -399,6 +402,7 @@ namespace BannerKings.Behaviours
         // Token: 0x06003F0C RID: 16140 RVA: 0x00138120 File Offset: 0x00136320
         private int ApproximateNumberOfVolunteersCanBeRecruitedFromSettlement(Hero hero, Settlement settlement)
         {
+            if (hero == null || settlement?.Notables == null) return 0;
             int num = 4;
             if (hero.MapFaction != settlement.MapFaction)
             {
@@ -407,9 +411,10 @@ namespace BannerKings.Behaviours
             int num2 = 0;
             foreach (Hero hero2 in settlement.Notables)
             {
-                if (hero2.IsAlive)
+                if (hero2 != null && hero2.IsAlive && hero2.VolunteerTypes != null)
                 {
-                    for (int i = 0; i < num; i++)
+                    int limit = Math.Min(num, hero2.VolunteerTypes.Length);
+                    for (int i = 0; i < limit; i++)
                     {
                         if (hero2.VolunteerTypes[i] != null)
                         {
@@ -606,7 +611,7 @@ namespace BannerKings.Behaviours
                 {
                     num7 = 0.25f;
                 }
-                if (settlement.IsFortification && settlement.MapFaction == mapFaction && settlement.OwnerClan != Clan.PlayerClan)
+                if (settlement.IsFortification && settlement.Town != null && settlement.MapFaction == mapFaction && settlement.OwnerClan != Clan.PlayerClan)
                 {
                     float num8 = (settlement.Town.GarrisonParty != null) ? settlement.Town.GarrisonParty.Party.EstimatedStrength : 0f;
                     float num9 = FactionHelper.OwnerClanEconomyEffectOnGarrisonSizeConstant(settlement.OwnerClan);
@@ -700,7 +705,7 @@ namespace BannerKings.Behaviours
         {
             SortedList<ValueTuple<float, int>, Settlement> sortedList = new SortedList<ValueTuple<float, int>, Settlement>();
             MapDistanceModel mapDistanceModel = Campaign.Current.Models.MapDistanceModel;
-            if (mobileParty.LeaderHero != null && mobileParty.LeaderHero.MapFaction.IsKingdomFaction)
+            if (mobileParty.LeaderHero?.MapFaction != null && mobileParty.LeaderHero.MapFaction.IsKingdomFaction)
             {
                 if (mobileParty.Army == null || mobileParty.Army.LeaderParty == mobileParty)
                 {
@@ -712,7 +717,8 @@ namespace BannerKings.Behaviours
                             float distance = mapDistanceModel.GetDistance(mobileParty, settlement, false, MobileParty.NavigationType.Default, out _);
                             if (distance < 350f)
                             {
-                                sortedList.Add(new ValueTuple<float, int>(distance, settlement.GetHashCode()), settlement);
+                                var key = new ValueTuple<float, int>(distance, settlement.GetHashCode());
+                                if (!sortedList.ContainsKey(key)) sortedList.Add(key, settlement);
                             }
                         }
                     }
@@ -727,7 +733,8 @@ namespace BannerKings.Behaviours
                             float distance2 = mapDistanceModel.GetDistance(mobileParty, settlement2, false, MobileParty.NavigationType.Default, out _);
                             if (distance2 < 350f)
                             {
-                                sortedList.Add(new ValueTuple<float, int>(distance2, settlement2.GetHashCode()), settlement2);
+                                var key = new ValueTuple<float, int>(distance2, settlement2.GetHashCode());
+                                if (!sortedList.ContainsKey(key)) sortedList.Add(key, settlement2);
                             }
                         }
                     }
@@ -742,7 +749,8 @@ namespace BannerKings.Behaviours
                     float distance3 = mapDistanceModel.GetDistance(mobileParty, settlement3, false, MobileParty.NavigationType.Default, out _);
                     if (distance3 < 350f)
                     {
-                        sortedList.Add(new ValueTuple<float, int>(distance3, settlement3.GetHashCode()), settlement3);
+                        var key = new ValueTuple<float, int>(distance3, settlement3.GetHashCode());
+                        if (!sortedList.ContainsKey(key)) sortedList.Add(key, settlement3);
                     }
                 }
             }
@@ -764,7 +772,23 @@ namespace BannerKings.Behaviours
         // Token: 0x06003F15 RID: 16149 RVA: 0x00138E50 File Offset: 0x00137050
         private bool IsSettlementSuitableForVisitingCondition(MobileParty mobileParty, Settlement settlement)
         {
-            return settlement.Party.MapEvent == null && settlement.Party.SiegeEvent == null && (!mobileParty.Party.Owner.MapFaction.IsAtWarWith(settlement.MapFaction) || (mobileParty.Party.Owner.MapFaction.IsMinorFaction && settlement.IsVillage)) && (settlement.IsVillage || settlement.IsFortification) && (!settlement.IsVillage || settlement.Village.VillageState == Village.VillageStates.Normal);
+            // Filter out custom / non-standard map settlements (e.g. Homestead Reloaded
+            // camps, hideouts, training fields, or mod settlements without a Party,
+            // Town/Village component, MapFaction, or ItemRoster) BEFORE touching
+            // Party.MapEvent or IsAtWarWith — FactionManager.IsAtWarAgainstFaction NREs
+            // when either faction is null.
+            if (settlement == null || settlement.Party == null) return false;
+            if (!settlement.IsVillage && !settlement.IsFortification) return false;
+            if (settlement.IsVillage && (settlement.Village == null || settlement.Village.VillageState != Village.VillageStates.Normal)) return false;
+            if (settlement.IsFortification && settlement.Town == null) return false;
+            if (settlement.MapFaction == null || settlement.ItemRoster == null) return false;
+
+            IFaction ownerFaction = mobileParty?.Party?.Owner?.MapFaction ?? mobileParty?.MapFaction;
+            if (ownerFaction == null) return false;
+
+            return settlement.Party.MapEvent == null
+                && settlement.Party.SiegeEvent == null
+                && (!ownerFaction.IsAtWarWith(settlement.MapFaction) || (ownerFaction.IsMinorFaction && settlement.IsVillage));
         }
 
         private const float NumberOfHoursAtDay = 24f;
