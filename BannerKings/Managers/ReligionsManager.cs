@@ -570,6 +570,86 @@ namespace BannerKings.Managers
             return 0f;
         }
 
+        public bool TryEnsureClergyman(Hero hero)
+        {
+            if (hero == null || !hero.IsPreacher || !hero.IsAlive)
+            {
+                return false;
+            }
+
+            if (IsPreacher(hero))
+            {
+                return true;
+            }
+
+            Settlement settlement = hero.CurrentSettlement ?? hero.BornSettlement;
+            if (settlement == null)
+            {
+                return false;
+            }
+
+            Religion religion = GetHeroReligion(hero);
+            if (religion == null || religion.Faith == null)
+            {
+                var popData = BannerKingsConfig.Instance.PopulationManager?.GetPopData(settlement);
+                religion = popData?.ReligionData?.DominantReligion ?? GetIdealReligion(settlement);
+            }
+
+            if (religion == null || religion.Faith == null)
+            {
+                return false;
+            }
+
+            bool hasLiveExisting = religion.Clergy.TryGetValue(settlement, out var existing)
+                && existing?.Hero != null
+                && existing.Hero.IsAlive;
+
+            if (!hasLiveExisting)
+            {
+                religion.AddClergyman(settlement, hero);
+                return IsPreacher(hero);
+            }
+
+            // Self-heal saves where CleanClergymen previously overwrote a BK-generated
+            // preacher (e.g. "Imam ...") with an unregistered vanilla notable.
+            if (existing.Hero != hero
+                && IsBannerKingsPreacherHero(hero, religion)
+                && !IsBannerKingsPreacherHero(existing.Hero, religion))
+            {
+                religion.AddClergyman(settlement, hero);
+                return IsPreacher(hero);
+            }
+
+            return false;
+        }
+
+        private static bool IsBannerKingsPreacherHero(Hero hero, Religion religion)
+        {
+            if (hero == null) return false;
+            string charId = hero.CharacterObject?.StringId;
+            if (!string.IsNullOrEmpty(charId) && charId.Contains("bannerkings_preacher"))
+            {
+                return true;
+            }
+
+            if (religion?.Faith != null && hero.Name != null)
+            {
+                string heroName = hero.Name.ToString();
+                int maxRank = religion.Faith.GetMaxClergyRank();
+                for (int rank = 1; rank <= maxRank; rank++)
+                {
+                    var title = religion.Faith.GetRankTitle(rank);
+                    string titleText = title?.ToString();
+                    if (!string.IsNullOrEmpty(titleText) && heroName.Contains(titleText))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         public bool IsPreacher(Hero hero)
         {
             if (hero == null)
