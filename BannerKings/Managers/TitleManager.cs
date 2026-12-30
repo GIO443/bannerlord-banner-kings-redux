@@ -304,7 +304,10 @@ namespace BannerKings.Managers
                         if (newOwner != null)
                         {
                             DeJuresCache ??= new Dictionary<Hero, List<FeudalTitle>>();
-                            if (DeJuresCache.TryGetValue(newOwner, out var newList)) newList.Add(title);
+                            if (DeJuresCache.TryGetValue(newOwner, out var newList))
+                            {
+                                if (!newList.Contains(title)) newList.Add(title);
+                            }
                             else DeJuresCache.Add(newOwner, new List<FeudalTitle> { title });
                         }
 

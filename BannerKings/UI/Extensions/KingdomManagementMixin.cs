@@ -56,12 +56,29 @@ namespace BannerKings.UI.Extensions
             catch { courtVM = null; }
             BannerKings.Utils.BKFreezeTrace.Exit("  CourtVM");
 
+            BannerKings.Utils.BKFreezeTrace.Enter("  GroupsVM");
+            KingdomDiplomacy diplomacy = null;
+            try
+            {
+                diplomacy = TaleWorlds.CampaignSystem.Campaign.Current
+                    .GetCampaignBehavior<BKDiplomacyBehavior>()?.GetKingdomDiplomacy(vm.Kingdom);
+                Groups = new KingdomGroupsVM(diplomacy);
+                GroupsEnabled = diplomacy != null;
+            }
+            catch
+            {
+                Groups = null;
+                GroupsEnabled = false;
+            }
+            BannerKings.Utils.BKFreezeTrace.Exit("  GroupsVM");
+
             BannerKings.Utils.BKFreezeTrace.Enter("  DemesneVM");
             try
             {
                 var title = BannerKingsConfig.Instance.TitleManager?.GetSovereignTitle(vm.Kingdom);
-                RealmEnabled = title != null;
-                LawsEnabled = title != null;
+                bool hasRealmData = title != null || diplomacy != null;
+                RealmEnabled = hasRealmData;
+                LawsEnabled = hasRealmData;
                 demesneVM = new KingdomDemesneVM(title, vm.Kingdom);
             }
             catch
@@ -79,21 +96,6 @@ namespace BannerKings.UI.Extensions
             // because each RefreshValues cascades through OnRefresh →
             // sub-VM refreshes. The first auto-refresh (after this ctor
             // completes) now does the work alone.
-
-            BannerKings.Utils.BKFreezeTrace.Enter("  GroupsVM");
-            try
-            {
-                var diplomacy = TaleWorlds.CampaignSystem.Campaign.Current
-                    .GetCampaignBehavior<BKDiplomacyBehavior>()?.GetKingdomDiplomacy(vm.Kingdom);
-                Groups = new KingdomGroupsVM(diplomacy);
-                GroupsEnabled = diplomacy != null;
-            }
-            catch
-            {
-                Groups = null;
-                GroupsEnabled = false;
-            }
-            BannerKings.Utils.BKFreezeTrace.Exit("  GroupsVM");
 
             BannerKings.Utils.BKFreezeTrace.Enter("  CareerVM");
             try
@@ -386,6 +388,17 @@ namespace BannerKings.UI.Extensions
                 }
             }
 
+            if (Demesne != null && !Demesne.HasTitle && kingdomManagement.Kingdom != null)
+            {
+                var sovereign = BannerKingsConfig.Instance.TitleManager?.GetSovereignTitle(kingdomManagement.Kingdom);
+                if (sovereign != null)
+                {
+                    Demesne.UpdateTitle(sovereign);
+                    RealmEnabled = true;
+                    LawsEnabled = true;
+                }
+            }
+
             Court?.RefreshValues();
             Demesne?.RefreshValues();
             Groups?.RefreshValues();
@@ -436,8 +449,10 @@ namespace BannerKings.UI.Extensions
             if (!CourtSelected && !RealmSelected && !LawsSelected && !GroupsSelected && !CareerSelected)
             {
                 // Land on Realm (the flagship politics tab) when it's available;
-                // fall through the strip order otherwise. Realm/Laws need a
-                // sovereign BK title, so a title-less kingdom opens on Court.
+                // fall through the strip order otherwise. Newly created and rebel
+                // kingdoms without a sovereign BK title still have KingdomDiplomacy
+                // metrics (Crown Authority, Legitimacy, War Fatigue, Transition)
+                // and a clear explanation of how to unlock Crown/Laws.
                 if (RealmEnabled) SelectRealm();
                 else if (LawsEnabled) SelectLaws();
                 else if (CourtEnabled) SelectCourt();
