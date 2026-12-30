@@ -119,7 +119,7 @@ namespace BannerKings.UI.Marriages
 
             foreach (var hero in ClanLeaderProposedTo.Clan.Heroes)
             {
-                if (!hero.IsChild && !hero.IsDead && (hero.Spouse == null || hero.Spouse.IsDead))
+                if (!hero.IsChild && !hero.IsDead && !hero.HasPrimarySpouse())
                 {
                     if (ProposerHero != null && ProposerHero.Hero.IsFemale == hero.IsFemale)
                     {
@@ -207,26 +207,28 @@ namespace BannerKings.UI.Marriages
                     .SetTextVariable("HINT", dowry.GetExplanations());
             }
 
-            bool canHaveCosorts = false;
+            bool canHaveConsorts = false;
+            bool hasSecondaryPartnerSlots = false;
             if (ProposerHero != null)
             {
-                Religion religion = BannerKingsConfig.Instance.ReligionsManager.GetHeroReligion(ProposerHero.Hero);
-                if (religion != null)
+                Religion religion = BannerKingsConfig.Instance?.ReligionsManager?.GetHeroReligion(ProposerHero.Hero);
+                var doctrine = religion?.Faith?.MarriageDoctrine;
+                if (doctrine != null)
                 {
-                    canHaveCosorts = religion.Faith.MarriageDoctrine.Consorts > 0;
-                    if (religion.Faith.MarriageDoctrine.IsConcubinage && isSecondaryPartner) CanCreateAlliance = false;
+                    canHaveConsorts = doctrine.Consorts > 0;
+                    if (doctrine.IsConcubinage && isSecondaryPartner) CanCreateAlliance = false;
+                    BKMarriageBehavior behavior = TaleWorlds.CampaignSystem.Campaign.Current?.GetCampaignBehavior<BKMarriageBehavior>();
+                    int currentPartners = behavior != null ? behavior.GetHeroPartners(ProposerHero.Hero).Count : 0;
+                    hasSecondaryPartnerSlots = currentPartners < doctrine.Consorts;
                 }
             }
 
-            /*if (religion != null)
+            SecondaryPartnerToggle.Enabled = ProposerHero != null && ProposerHero.Hero.IsClanLeader() && canHaveConsorts && hasSecondaryPartnerSlots;
+            if (!SecondaryPartnerToggle.Enabled && isSecondaryPartner)
             {
-                BKMarriageBehavior behavior = TaleWorlds.CampaignSystem.Campaign.Current.GetCampaignBehavior<BKMarriageBehavior>();
-                MarriageDoctrine doctrine = religion.Faith.MarriageDoctrine;
-                if (doctrine.IsConcubinage) hasSecondaryPartnerSlots = behavior.GetHeroConcubines(ProposerHero.Hero).Count < doctrine.Consorts;
-                else hasSecondaryPartnerSlots = behavior.GetHeroSpouses(ProposerHero.Hero).Count < doctrine.Consorts;
-            }*/
-
-            SecondaryPartnerToggle.Enabled = ProposerHero != null && ProposerHero.Hero.IsClanLeader() && canHaveCosorts;
+                isSecondaryPartner = false;
+                SecondaryPartnerToggle.OptionValueAsBoolean = false;
+            }
             AllianceToggle.Enabled = CanCreateAlliance;
             if (!CanCreateAlliance)
             {
@@ -280,8 +282,12 @@ namespace BannerKings.UI.Marriages
                 string.Empty,
                 delegate (List<InquiryElement> list)
                 {
-                    ProposerHero = new HeroVM((Hero)list[0].Identifier);
-                    InvertedClan = false;
+                    if (!list.IsEmpty())
+                    {
+                        ProposerHero = new HeroVM((Hero)list[0].Identifier);
+                        InvertedClan = false;
+                    }
+
                     RefreshValues();
                 },
                 null));

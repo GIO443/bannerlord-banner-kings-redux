@@ -145,15 +145,25 @@ namespace BannerKings.UI.Extensions.Encyclopedia
                         new BasicTooltipViewModel(() => UIHelper.GetTraitTooltip(hero, trait))));
                 }
 
-                HeroMarriage marriage = Campaign.Current.GetCampaignBehavior<BKMarriageBehavior>().GetHeroMarriage(hero);
-                foreach (Hero concubine in marriage.Partners)
-                    Spouses.Add(new HeroVM(concubine, true));
-
-                if (marriage.PrimarySpouse != null)
+                var marriageBehavior = Campaign.Current?.GetCampaignBehavior<BKMarriageBehavior>();
+                if (marriageBehavior != null)
                 {
-                    EncyclopediaFamilyMemberVM memberVM = new EncyclopediaFamilyMemberVM(marriage.PrimarySpouse, hero);
-                    memberVM.Role = new TextObject("{=!}Secondary Spouse").ToString();
-                    heroPageVM.Family.Add(memberVM);
+                    HeroMarriage marriage = marriageBehavior.GetHeroMarriage(hero);
+                    if (marriage?.Partners != null)
+                    {
+                        foreach (Hero concubine in marriage.Partners)
+                        {
+                            if (concubine != null)
+                                Spouses.Add(new HeroVM(concubine, true));
+                        }
+                    }
+
+                    if (marriage?.PrimarySpouse != null && marriage.PrimarySpouse != hero)
+                    {
+                        EncyclopediaFamilyMemberVM memberVM = new EncyclopediaFamilyMemberVM(marriage.PrimarySpouse, hero);
+                        memberVM.Role = new TextObject("{=!}Secondary Spouse").ToString();
+                        heroPageVM.Family.Add(memberVM);
+                    }
                 }
 
                 addedFields = true;
