@@ -20,7 +20,10 @@ namespace BannerKings.UI.VanillaTabs.Clans
     /// "I want to give you new orders" dialog. CaravanOrdersBehavior is the
     /// single owner of the chain — the mixin is just a UI shortcut.
     /// </summary>
-    [ViewModelMixin]
+    // handleDerived: Bannerlord 1.5 made ClanPartyItemVM abstract with concrete
+    // subclasses (ClanPartyItemWithHeroVM, ClanPartyItemWithPartyVM, and
+    // NavalDLC subclasses).
+    [ViewModelMixin(true)]
     internal class ClanPartyItemMixin : BaseViewModelMixin<ClanPartyItemVM>
     {
         private readonly ClanPartyItemVM _vm;

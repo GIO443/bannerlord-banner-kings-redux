@@ -5,7 +5,7 @@ using Bannerlord.UIExtenderEx.Prefabs2;
 
 namespace BannerKings.UI.VanillaTabs.Clans
 {
-    [PrefabExtension("ClanScreen", "descendant::ClanScreenWidget[@Id='ClanScreenWidget']/Children/Widget[2]/Children",
+    [PrefabExtension("ClanScreen", "descendant::ClanScreenWidget[@Id='ClanScreenWidget']/Children/Widget[Children/ClanMembers]/Children",
         "ClanScreen")]
     internal class ClanManagementExtension : PrefabExtensionInsertPatch
     {
@@ -51,14 +51,8 @@ namespace BannerKings.UI.VanillaTabs.Clans
         [PrefabExtensionXmlNodes] public IEnumerable<XmlNode> Nodes => nodes;
     }
 
-    [PrefabExtension("ClanScreen", "descendant::Widget[@Id='FinancePanelWidget']", "ClanScreen")]
-    internal class AddMultipleAttributesExamplePatch : PrefabExtensionSetAttributePatch
-    {
-        public override List<Attribute> Attributes => new()
-        {
-            new Attribute("IsVisible", "@FinancesVisible")
-        };
-    }
+    // Note: the legacy FinancePanelWidget SetAttribute patch was removed
+    // because Bannerlord removed FinancePanelWidget from ClanScreen.xml.
 
     [PrefabExtension("ClanScreen",
         "descendant::Widget[@VisualDefinition='TopPanel']/Children/Widget[1]/Children/ListPanel[1]", "ClanScreen")]
