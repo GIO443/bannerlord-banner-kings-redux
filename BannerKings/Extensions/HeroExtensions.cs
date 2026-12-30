@@ -26,8 +26,10 @@ namespace BannerKings.Utils.Extensions
 
         public static bool HasPrimarySpouse(this Hero hero)
         {
-            return (hero.Spouse != null && hero.Spouse.IsAlive) ||
-                Campaign.Current.GetCampaignBehavior<BKMarriageBehavior>().GetHeroMarriage(hero).PrimarySpouse != null;
+            if (hero == null) return false;
+            if (hero.Spouse != null && hero.Spouse.IsAlive) return true;
+            var primarySpouse = Campaign.Current?.GetCampaignBehavior<BKMarriageBehavior>()?.GetHeroMarriage(hero)?.PrimarySpouse;
+            return primarySpouse != null && primarySpouse.IsAlive;
         }
 
         public static bool IsCommonBorn(this Hero hero)

@@ -145,18 +145,19 @@ namespace BannerKings.Models.Vanilla
                 {
                     CheckReligionSuitability(proposerReligion, proposedReligion, ref result, proposer, secondHero);
 
-                    if (isConsort)
+                    if (isConsort && proposerReligion.Faith?.MarriageDoctrine != null)
                     {
-                        BKMarriageBehavior behavior = TaleWorlds.CampaignSystem.Campaign.Current.GetCampaignBehavior<BKMarriageBehavior>();
-                        if (proposerReligion.Faith.MarriageDoctrine.IsConcubinage && 
-                        behavior.GetHeroPartners(proposer).Count() >= proposerReligion.Faith.MarriageDoctrine.Consorts)
+                        BKMarriageBehavior behavior = TaleWorlds.CampaignSystem.Campaign.Current?.GetCampaignBehavior<BKMarriageBehavior>();
+                        int currentPartners = behavior != null ? behavior.GetHeroPartners(proposer).Count : 0;
+                        if (proposerReligion.Faith.MarriageDoctrine.IsConcubinage &&
+                        currentPartners >= proposerReligion.Faith.MarriageDoctrine.Consorts)
                         {
                             result.Add(-1000f, new TextObject("{=!}{HERO} is already at the limit of concubines")
                                 .SetTextVariable("HERO", proposer.Name));
                         }
 
                         if (!proposerReligion.Faith.MarriageDoctrine.IsConcubinage &&
-                        behavior.GetHeroPartners(proposer).Count() >= proposerReligion.Faith.MarriageDoctrine.Consorts)
+                        currentPartners >= proposerReligion.Faith.MarriageDoctrine.Consorts)
                         {
                             result.Add(-1000f, new TextObject("{=!}{HERO} is already at the limit of secondary spouses")
                                 .SetTextVariable("HERO", proposer.Name));
@@ -257,6 +258,8 @@ namespace BannerKings.Models.Vanilla
         private void CheckReligionSuitability(Religion religion, Religion otherReligion, ref ExplainedNumber result,
             Hero religionsHero, Hero otherHero)
         {
+            if (religion?.Faith?.MarriageDoctrine == null) return;
+
             int generations = religion.Faith.MarriageDoctrine.Consanguinity;
             // Fast consanguinity check. Old impl materialised two
             // IEnumerable<Hero> via recursive yield-return, then ran
@@ -271,7 +274,7 @@ namespace BannerKings.Models.Vanilla
 
             if (!religion.Faith.MarriageDoctrine.AcceptsUntolerated)
             {
-                if (otherHero == null || religion.GetStance(otherReligion.Faith) != FaithStance.Tolerated)
+                if (otherReligion == null || otherReligion.Faith == null || religion.GetStance(otherReligion.Faith) != FaithStance.Tolerated)
                 {
                     result.Add(-1000f, new TextObject("{=!}The {FAITH} faith does not accept spouses from untolerated faiths.")
                         .SetTextVariable("FAITH", religion.Faith.GetFaithName()));

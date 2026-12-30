@@ -43,34 +43,54 @@ namespace BannerKings.Behaviours.Marriage
 
         public void AddPartner(Hero hero1, Hero hero2, Clan finalClan)
         {
+            if (hero1 == null || hero2 == null) return;
             if (finalClan == hero1.Clan) MakeSecondaryPartner(hero1, hero2);
             else MakeSecondaryPartner(hero2, hero1);
         }
 
         public void MakeSecondaryPartner(Hero hero, Hero partner)
         {
-            Religion religion = BannerKingsConfig.Instance.ReligionsManager.GetHeroReligion(hero);
-            GetHeroMarriage(hero).Partners.Add(partner);
+            if (hero == null || partner == null || hero == partner) return;
+
+            var heroMarriage = GetHeroMarriage(hero);
+            if (!heroMarriage.Partners.Contains(partner))
+            {
+                heroMarriage.Partners.Add(partner);
+            }
             GetHeroMarriage(partner).PrimarySpouse = hero;
+
+            Religion religion = BannerKingsConfig.Instance?.ReligionsManager?.GetHeroReligion(hero);
+            var doctrine = religion?.Faith?.MarriageDoctrine;
+            TextObject description = (doctrine != null && doctrine.IsConcubinage)
+                ? new TextObject("{=!}concubines")
+                : new TextObject("{=!}secondary spouses");
+
+            TextObject message = religion?.Faith != null
+                ? new TextObject("{=!}{HERO1} and {HERO2} are now united as {DESCRIPTION} by the sacred traditions of {FAITH}!")
+                    .SetTextVariable("HERO1", hero.Name)
+                    .SetTextVariable("HERO2", partner.Name)
+                    .SetTextVariable("DESCRIPTION", description)
+                    .SetTextVariable("FAITH", religion.Faith.GetFaithName())
+                : new TextObject("{=!}{HERO1} and {HERO2} are now united as {DESCRIPTION}!")
+                    .SetTextVariable("HERO1", hero.Name)
+                    .SetTextVariable("HERO2", partner.Name)
+                    .SetTextVariable("DESCRIPTION", description);
+
             InformationManager.DisplayMessage(new InformationMessage(
-                new TextObject("{=!}{HERO1} and {HERO2} are now united as {DESCRIPTION} by the sacred traditions of {FAITH}!")
-                .SetTextVariable("HERO1", hero.Name)
-                .SetTextVariable("HERO2", partner.Name)
-                .SetTextVariable("DESCRIPTION", religion.Faith.MarriageDoctrine.IsConcubinage ? new TextObject("{=!}concubines") : new TextObject("{=!}secondary spouses"))
-                .SetTextVariable("FAITH", religion.Faith.GetFaithName())
-                .ToString(),
+                message.ToString(),
                 Color.FromUint(Utils.TextHelper.COLOR_LIGHT_BLUE)));
         }
 
         public HeroMarriage GetHeroMarriage(Hero hero)
         {
+            if (hero == null) return new HeroMarriage();
             if (heroMarriages == null) heroMarriages = new Dictionary<Hero, HeroMarriage>();
 
             HeroMarriage heroMarriage;
-            if (!heroMarriages.TryGetValue (hero, out heroMarriage))
+            if (!heroMarriages.TryGetValue(hero, out heroMarriage) || heroMarriage == null)
             {
-                heroMarriages[hero] = new HeroMarriage();
-                heroMarriage = heroMarriages[hero];
+                heroMarriage = new HeroMarriage();
+                heroMarriages[hero] = heroMarriage;
             }
 
             return heroMarriage;
@@ -93,11 +113,14 @@ namespace BannerKings.Behaviours.Marriage
                 if (heroMarriages == null) heroMarriages = new Dictionary<Hero, HeroMarriage>();
                 foreach (HeroMarriage marriage in heroMarriages.Values)
                 {
-                    if (marriage.Partners.Contains(victim))
+                    if (marriage == null) continue;
+                    if (marriage.Partners != null && marriage.Partners.Contains(victim))
                         marriage.Partners.Remove(victim);
+                    if (marriage.PrimarySpouse == victim)
+                        marriage.PrimarySpouse = null;
                 }
 
-                if (heroMarriages.ContainsKey(victim))
+                if (victim != null && heroMarriages.ContainsKey(victim))
                     heroMarriages.Remove(victim);
 
                 // Was missing — flirtedWith persisted dead heroes forever
@@ -109,9 +132,17 @@ namespace BannerKings.Behaviours.Marriage
 
             CampaignEvents.OnGameLoadFinishedEvent.AddNonSerializedListener(this, () =>
             {
+                if (heroMarriages == null) heroMarriages = new Dictionary<Hero, HeroMarriage>();
                 foreach (var marriage in heroMarriages)
-                    if (marriage.Value.PrimarySpouse == marriage.Key)
+                {
+                    if (marriage.Value == null) continue;
+                    if (marriage.Value.PrimarySpouse == marriage.Key
+                        || (marriage.Value.PrimarySpouse != null && !marriage.Value.PrimarySpouse.IsAlive))
+                    {
                         marriage.Value.PrimarySpouse = null;
+                    }
+                    marriage.Value.Partners?.RemoveAll(p => p == null || !p.IsAlive || p == marriage.Key);
+                }
             });
 
             CampaignEvents.DailyTickHeroEvent.AddNonSerializedListener(this,
@@ -138,8 +169,11 @@ namespace BannerKings.Behaviours.Marriage
 
         private void RefreshSpouseVisit(Hero hero, Hero spouse)
         {
-            if (CheckAreNearby(hero, spouse) && MBRandom.RandomFloat <= Campaign.Current.Models.PregnancyModel.GetDailyChanceOfPregnancyForHero(hero))
-                MakePregnantAction.Apply(hero);  
+            if (hero == null || spouse == null || !spouse.IsAlive) return;
+            if (!CheckAreNearby(hero, spouse)) return;
+            float chance = Campaign.Current.Models.PregnancyModel.GetDailyChanceOfPregnancyForHero(hero);
+            if (chance > 0f && MBRandom.RandomFloat < chance)
+                MakePregnantAction.Apply(hero);
         }
 
         private bool CheckAreNearby(Hero hero, Hero spouse)
@@ -627,18 +661,23 @@ namespace BannerKings.Behaviours.Marriage
                 if (proposedMarriage.IsSecondary) AddPartner(proposedMarriage.Proposer, proposedMarriage.Proposed, finalClan);
                 else MarriageAction.Apply(proposedMarriage.Proposer, proposedMarriage.Proposed);
                 
-                Hero proposerLeader = proposedMarriage.Proposer.Clan.Leader;
-                Hero proposedLeader = proposedMarriage.Proposed.Clan.Leader;
-                GainKingdomInfluenceAction.ApplyForDefault(proposerLeader, -proposedMarriage.Influence);
-                if (proposedMarriage.Proposer.Clan != finalClan)
+                Hero proposerLeader = proposedMarriage.Proposer?.Clan?.Leader;
+                Hero proposedLeader = proposedMarriage.Proposed?.Clan?.Leader;
+                if (proposerLeader != null)
                 {
-                    GiveGoldAction.ApplyBetweenCharacters(proposedLeader, proposerLeader, proposedMarriage.Dowry);
+                    GainKingdomInfluenceAction.ApplyForDefault(proposerLeader, -proposedMarriage.Influence);
+                }
+                if (proposedMarriage.Proposer != null && proposedMarriage.Proposer.Clan != finalClan)
+                {
+                    if (proposedLeader != null && proposerLeader != null)
+                        GiveGoldAction.ApplyBetweenCharacters(proposedLeader, proposerLeader, proposedMarriage.Dowry);
                     ClanActions.JoinClan(proposedMarriage.Proposer, proposedMarriage.FinalClan);
                 }
 
-                if (proposedMarriage.Proposed.Clan != finalClan)
+                if (proposedMarriage.Proposed != null && proposedMarriage.Proposed.Clan != finalClan)
                 {
-                    GiveGoldAction.ApplyBetweenCharacters(proposerLeader, proposedLeader, proposedMarriage.Dowry);
+                    if (proposerLeader != null && proposedLeader != null)
+                        GiveGoldAction.ApplyBetweenCharacters(proposerLeader, proposedLeader, proposedMarriage.Dowry);
                     ClanActions.JoinClan(proposedMarriage.Proposed, proposedMarriage.FinalClan);
                 }
 
@@ -746,6 +785,101 @@ namespace BannerKings.Behaviours.Marriage
             private static bool PlayerProposeAlliancePrefix(RomanceCampaignBehavior __instance, ref bool __result)
             {
                 __result = false;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Secondary spouses / concubines do not have vanilla Hero.Spouse set
+        /// (their partner is tracked via BKMarriageBehavior.HeroMarriage.PrimarySpouse).
+        /// Vanilla PregnancyCampaignBehavior.ChildConceived records
+        /// new Pregnancy(mother, mother.Spouse, dueDate), leaving Father == null,
+        /// which later NREs in HeroCreator.DeliverOffSpring(mother, father, ...).
+        ///
+        /// Populate Father from PrimarySpouse on conception and self-heal any
+        /// fatherless Pregnancy already present in a save before delivery.
+        /// </summary>
+        [HarmonyPatch(typeof(PregnancyCampaignBehavior))]
+        internal static class SecondaryPartnerPregnancyPatches
+        {
+            private static readonly System.Reflection.FieldInfo HeroPregnanciesField =
+                AccessTools.Field(typeof(PregnancyCampaignBehavior), "_heroPregnancies");
+
+            private static System.Reflection.FieldInfo _motherField;
+            private static System.Reflection.FieldInfo _fatherField;
+
+            private static void EnsurePregnancyFields(object pregnancy)
+            {
+                if (_motherField != null && _fatherField != null) return;
+                if (pregnancy == null) return;
+                var t = pregnancy.GetType();
+                _motherField = AccessTools.Field(t, "Mother");
+                _fatherField = AccessTools.Field(t, "Father");
+            }
+
+            private static Hero ResolveSecondaryFather(Hero mother)
+            {
+                if (mother == null) return null;
+                if (mother.Spouse != null) return mother.Spouse;
+                var behavior = Campaign.Current?.GetCampaignBehavior<BKMarriageBehavior>();
+                var primary = behavior?.GetHeroMarriage(mother)?.PrimarySpouse;
+                return (primary != null && primary != mother) ? primary : null;
+            }
+
+            [HarmonyPostfix]
+            [HarmonyPatch("ChildConceived")]
+            private static void ChildConceivedPostfix(PregnancyCampaignBehavior __instance, Hero mother)
+            {
+                if (__instance == null || mother == null || mother.Spouse != null) return;
+                var list = HeroPregnanciesField?.GetValue(__instance) as System.Collections.IList;
+                if (list == null || list.Count == 0) return;
+
+                for (int i = list.Count - 1; i >= 0; i--)
+                {
+                    var preg = list[i];
+                    if (preg == null) continue;
+                    EnsurePregnancyFields(preg);
+                    if (_motherField == null || _fatherField == null) return;
+
+                    if (!ReferenceEquals(_motherField.GetValue(preg), mother)) continue;
+                    if (_fatherField.GetValue(preg) != null) continue;
+
+                    Hero father = ResolveSecondaryFather(mother);
+                    if (father != null)
+                    {
+                        _fatherField.SetValue(preg, father);
+                    }
+                    else
+                    {
+                        list.RemoveAt(i);
+                        mother.IsPregnant = false;
+                    }
+                }
+            }
+
+            [HarmonyPrefix]
+            [HarmonyPatch("CheckOffspringToDeliver")]
+            private static bool CheckOffspringToDeliverPrefix(PregnancyCampaignBehavior __instance, object __0)
+            {
+                if (__instance == null || __0 == null) return true;
+                EnsurePregnancyFields(__0);
+                if (_motherField == null || _fatherField == null) return true;
+
+                if (_fatherField.GetValue(__0) != null) return true;
+
+                var mother = _motherField.GetValue(__0) as Hero;
+                Hero father = ResolveSecondaryFather(mother);
+                if (father != null)
+                {
+                    _fatherField.SetValue(__0, father);
+                    return true;
+                }
+
+                // No valid father (e.g. legacy corrupted pregnancy): abort delivery
+                // cleanly instead of crashing inside HeroCreator.DeliverOffSpring.
+                var list = HeroPregnanciesField?.GetValue(__instance) as System.Collections.IList;
+                list?.Remove(__0);
+                if (mother != null) mother.IsPregnant = false;
                 return false;
             }
         }
