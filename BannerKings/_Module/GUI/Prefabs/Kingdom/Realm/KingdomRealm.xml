@@ -15,30 +15,51 @@
 								<ListPanel Id="VerticalList" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalBottomToTop">
 									<Children>
 
-										<Standard.DropdownWithHorizontalControl Parameter.SelectorDataSource="{KingdomSelector}" MarginTop="10"
-																				HorizontalAlignment="Center" />
-
-										<!-- The Crown -->
-										<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="25"
-														HorizontalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="32" Text="@GovernmentSectionText"
-														MarginBottom="15" />
-
-										<ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center"
-												   VerticalAlignment="Center" StackLayout.LayoutMethod="VerticalBottomToTop" MarginBottom="10">
+										<!-- Notice shown for newly created / rebel kingdoms without a sovereign BK title yet -->
+										<ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center"
+												   StackLayout.LayoutMethod="VerticalBottomToTop" MarginTop="25" MarginBottom="15" IsVisible="@NoTitle">
 											<Children>
-												<ToggleButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
-														SuggestedWidth="340" SuggestedHeight="90" HorizontalAlignment="Center" Brush="TownManagement.Governor"
-														UpdateChildrenStates="true" GamepadNavigationIndex="0" IsEnabled="true" Command.Click="ChangeGovernment">
+												<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren"
+																HorizontalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="32" Text="@NoTitleHeaderText"
+																MarginBottom="12" />
+												<RichTextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren"
+																HorizontalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="22" Text="@NoTitleDescriptionText"
+																MarginLeft="350" MarginRight="350" MarginBottom="10" />
+											</Children>
+										</ListPanel>
+
+										<!-- Title-bound Crown header (selector + government) -->
+										<ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center"
+												   StackLayout.LayoutMethod="VerticalBottomToTop" IsVisible="@HasTitle">
+											<Children>
+
+												<Standard.DropdownWithHorizontalControl Parameter.SelectorDataSource="{KingdomSelector}" MarginTop="10"
+																						HorizontalAlignment="Center" />
+
+												<!-- The Crown -->
+												<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="25"
+																HorizontalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="32" Text="@GovernmentSectionText"
+																MarginBottom="15" />
+
+												<ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center"
+														   VerticalAlignment="Center" StackLayout.LayoutMethod="VerticalBottomToTop" MarginBottom="10">
 													<Children>
-														<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren"
-																HorizontalAlignment="Center" VerticalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="30"
-																Text="@GovernmentName" MarginLeft="15" MarginRight="15" />
-														<HintWidget DataSource="{GovernmentHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
-																	Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
+														<ToggleButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
+																SuggestedWidth="340" SuggestedHeight="90" HorizontalAlignment="Center" Brush="TownManagement.Governor"
+																UpdateChildrenStates="true" GamepadNavigationIndex="0" IsEnabled="true" Command.Click="ChangeGovernment">
+															<Children>
+																<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren"
+																		HorizontalAlignment="Center" VerticalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="30"
+																		Text="@GovernmentName" MarginLeft="15" MarginRight="15" />
+																<HintWidget DataSource="{GovernmentHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
+																			Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
+															</Children>
+														</ToggleButtonWidget>
+														<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="6"
+																HorizontalAlignment="Center" Brush="ArmyManagement.Army.Tuple.Name" Brush.FontSize="20" Text="@GovernmentLayerText" />
 													</Children>
-												</ToggleButtonWidget>
-												<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="6"
-														HorizontalAlignment="Center" Brush="ArmyManagement.Army.Tuple.Name" Brush.FontSize="20" Text="@GovernmentLayerText" />
+												</ListPanel>
+
 											</Children>
 										</ListPanel>
 
@@ -60,76 +81,84 @@
 											</Children>
 										</ListPanel>
 
-										<Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="7"
-												MarginLeft="500" MarginRight="500" MarginTop="20" MarginBottom="20" VerticalAlignment="Center"
-												Sprite="SPGeneral\TownManagement\horizontal_divider" />
-
-										<!-- Succession -->
-										<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="10"
-														HorizontalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="32" Text="@SuccessionText"
-														MarginBottom="15" />
-
-										<ToggleButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
-												SuggestedWidth="340" SuggestedHeight="80" HorizontalAlignment="Center" Brush="TownManagement.Governor"
-												UpdateChildrenStates="true" GamepadNavigationIndex="0" IsEnabled="true" Command.Click="ChangeSuccession">
-											<Children>
-												<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren"
-														HorizontalAlignment="Center" VerticalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="28"
-														Text="@SuccessionName" MarginLeft="15" MarginRight="15" />
-												<HintWidget DataSource="{SuccessionHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
-															Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
-											</Children>
-										</ToggleButtonWidget>
-
-										<RichTextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="15"
-														HorizontalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="22" Text="@SuccessionDescription"
-														MarginBottom="15" MarginRight="500" MarginLeft="500" />
-
-										<ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" HorizontalAlignment="Center" SuggestedHeight="150"
-												   VerticalAlignment="Center" StackLayout.LayoutMethod="HorizontalLeftToRight" MarginTop="20" MarginBottom="30" DoNotAcceptEvents="false">
+										<!-- Succession (requires sovereign title) -->
+										<ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center"
+												   StackLayout.LayoutMethod="VerticalBottomToTop" IsVisible="@HasTitle">
 											<Children>
 
-												<ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" SuggestedHeight="150"
-														   VerticalAlignment="Bottom" StackLayout.LayoutMethod="VerticalBottomToTop" MarginBottom="29" DoNotAcceptEvents="false">
+												<Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="7"
+														MarginLeft="500" MarginRight="500" MarginTop="20" MarginBottom="20" VerticalAlignment="Center"
+														Sprite="SPGeneral\TownManagement\horizontal_divider" />
+
+												<!-- Succession -->
+												<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="10"
+																HorizontalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="32" Text="@SuccessionText"
+																MarginBottom="15" />
+
+												<ToggleButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed"
+														SuggestedWidth="340" SuggestedHeight="80" HorizontalAlignment="Center" Brush="TownManagement.Governor"
+														UpdateChildrenStates="true" GamepadNavigationIndex="0" IsEnabled="true" Command.Click="ChangeSuccession">
 													<Children>
 														<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren"
-																		HorizontalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="22" Text="@HeirText"
-																		MarginBottom="5" VerticalAlignment="Top" />
-														<ToggleButtonWidget DataSource="{MainHeir}" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent"
-																VerticalAlignment="Bottom" SuggestedWidth="171" SuggestedHeight="100" MarginRight="2" MarginLeft="2"
-																HorizontalAlignment="Center" Brush="TownManagement.Governor" UpdateChildrenStates="true"
-																GamepadNavigationIndex="0" IsEnabled="true">
+																HorizontalAlignment="Center" VerticalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="28"
+																Text="@SuccessionName" MarginLeft="15" MarginRight="15" />
+														<HintWidget DataSource="{SuccessionHint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
+																	Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
+													</Children>
+												</ToggleButtonWidget>
+
+												<RichTextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="15"
+																HorizontalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="22" Text="@SuccessionDescription"
+																MarginBottom="15" MarginRight="500" MarginLeft="500" />
+
+												<ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="Fixed" HorizontalAlignment="Center" SuggestedHeight="150"
+														   VerticalAlignment="Center" StackLayout.LayoutMethod="HorizontalLeftToRight" MarginTop="20" MarginBottom="30" DoNotAcceptEvents="false">
+													<Children>
+
+														<ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" SuggestedHeight="150"
+																   VerticalAlignment="Bottom" StackLayout.LayoutMethod="VerticalBottomToTop" MarginBottom="29" DoNotAcceptEvents="false">
 															<Children>
-																<ImageIdentifierWidget Id="ElementImage" DataSource="{ImageIdentifier}" WidthSizePolicy="StretchToParent"
-																					   HeightSizePolicy="StretchToParent" HorizontalAlignment="Center" MarginLeft="3"
-																					   MarginRight="3" MarginTop="3" MarginBottom="3" AdditionalArgs="@AdditionalArgs"
-																					   ImageId="@Id" TextureProviderName="@TextureProviderName" />
-																<HintWidget DataSource="{Hint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
-																			Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
+																<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren"
+																				HorizontalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="22" Text="@HeirText"
+																				MarginBottom="5" VerticalAlignment="Top" />
+																<ToggleButtonWidget DataSource="{MainHeir}" DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent"
+																		VerticalAlignment="Bottom" SuggestedWidth="171" SuggestedHeight="100" MarginRight="2" MarginLeft="2"
+																		HorizontalAlignment="Center" Brush="TownManagement.Governor" UpdateChildrenStates="true"
+																		GamepadNavigationIndex="0" IsEnabled="true">
+																	<Children>
+																		<ImageIdentifierWidget Id="ElementImage" DataSource="{ImageIdentifier}" WidthSizePolicy="StretchToParent"
+																							   HeightSizePolicy="StretchToParent" HorizontalAlignment="Center" MarginLeft="3"
+																							   MarginRight="3" MarginTop="3" MarginBottom="3" AdditionalArgs="@AdditionalArgs"
+																							   ImageId="@Id" TextureProviderName="@TextureProviderName" />
+																		<HintWidget DataSource="{Hint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
+																					Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
+																	</Children>
+																</ToggleButtonWidget>
 															</Children>
-														</ToggleButtonWidget>
+														</ListPanel>
+
+														<GridWidget Id="CoreGrid" DataSource="{Heirs}" WidthSizePolicy="CoverChildren"
+																	HeightSizePolicy="StretchToParent" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+																	SuggestedHeight="350" DefaultCellWidth="160" DefaultCellHeight="110" ColumnCount="5">
+															<ItemTemplate>
+																<ToggleButtonWidget Id="GovernorSelectionButton" Command.Click="SetId" DoNotPassEventsToChildren="true"
+																					WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="151" SuggestedHeight="100" MarginRight="2" MarginLeft="2"
+																					HorizontalAlignment="Center" Brush="TownManagement.Governor" UpdateChildrenStates="true"
+																					GamepadNavigationIndex="0" IsEnabled="true">
+																	<Children>
+																		<ImageIdentifierWidget Id="ElementImage" DataSource="{ImageIdentifier}" WidthSizePolicy="StretchToParent"
+																							   HeightSizePolicy="StretchToParent" HorizontalAlignment="Center" MarginLeft="3"
+																							   MarginRight="3" MarginTop="3" MarginBottom="3" AdditionalArgs="@AdditionalArgs"
+																							   ImageId="@Id" TextureProviderName="@TextureProviderName" />
+																		<HintWidget DataSource="{Hint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
+																					Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
+																	</Children>
+																</ToggleButtonWidget>
+															</ItemTemplate>
+														</GridWidget>
+
 													</Children>
 												</ListPanel>
-
-												<GridWidget Id="CoreGrid" DataSource="{Heirs}" WidthSizePolicy="CoverChildren"
-															HeightSizePolicy="StretchToParent" VerticalAlignment="Bottom" HorizontalAlignment="Center"
-															SuggestedHeight="350" DefaultCellWidth="160" DefaultCellHeight="110" ColumnCount="5">
-													<ItemTemplate>
-														<ToggleButtonWidget Id="GovernorSelectionButton" Command.Click="SetId" DoNotPassEventsToChildren="true"
-																			WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="151" SuggestedHeight="100" MarginRight="2" MarginLeft="2"
-																			HorizontalAlignment="Center" Brush="TownManagement.Governor" UpdateChildrenStates="true"
-																			GamepadNavigationIndex="0" IsEnabled="true">
-															<Children>
-																<ImageIdentifierWidget Id="ElementImage" DataSource="{ImageIdentifier}" WidthSizePolicy="StretchToParent"
-																					   HeightSizePolicy="StretchToParent" HorizontalAlignment="Center" MarginLeft="3"
-																					   MarginRight="3" MarginTop="3" MarginBottom="3" AdditionalArgs="@AdditionalArgs"
-																					   ImageId="@Id" TextureProviderName="@TextureProviderName" />
-																<HintWidget DataSource="{Hint}" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent"
-																			Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint" />
-															</Children>
-														</ToggleButtonWidget>
-													</ItemTemplate>
-												</GridWidget>
 
 											</Children>
 										</ListPanel>

@@ -15,8 +15,26 @@
 								<ListPanel Id="VerticalList" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalBottomToTop">
 									<Children>
 
-										<Standard.DropdownWithHorizontalControl Parameter.SelectorDataSource="{KingdomSelector}" MarginTop="10"
-																				HorizontalAlignment="Center" />
+										<!-- Notice shown for newly created / rebel kingdoms without a sovereign BK title yet -->
+										<ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center"
+												   StackLayout.LayoutMethod="VerticalBottomToTop" MarginTop="60" MarginBottom="30" IsVisible="@NoTitle">
+											<Children>
+												<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren"
+																HorizontalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="32" Text="@NoTitleHeaderText"
+																MarginBottom="15" />
+												<RichTextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren"
+																HorizontalAlignment="Center" Brush="Clan.Leader.Text" Brush.FontSize="22" Text="@NoTitleDescriptionText"
+																MarginLeft="350" MarginRight="350" MarginBottom="15" />
+											</Children>
+										</ListPanel>
+
+										<!-- Title-bound Laws content -->
+										<ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center"
+												   StackLayout.LayoutMethod="VerticalBottomToTop" IsVisible="@HasTitle">
+											<Children>
+
+												<Standard.DropdownWithHorizontalControl Parameter.SelectorDataSource="{KingdomSelector}" MarginTop="10"
+																						HorizontalAlignment="Center" />
 
 										<!-- Contract aspects: Inheritance / Gender Law / Tax / Conquest -->
 										<RichTextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" MarginTop="25"
@@ -140,6 +158,9 @@
 												<DemesneLawTuple />
 											</ItemTemplate>
 										</GridWidget>
+
+											</Children>
+										</ListPanel>
 
 									</Children>
 								</ListPanel>

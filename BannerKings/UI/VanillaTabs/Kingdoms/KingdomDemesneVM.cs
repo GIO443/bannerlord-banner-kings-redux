@@ -41,6 +41,54 @@ namespace BannerKings.UI.VanillaTabs.Kingdoms
         public FeudalTitle Title { get; private set; }
         public Kingdom Kingdom { get; private set; }
 
+        [DataSourceProperty] public bool HasTitle => Title != null;
+        [DataSourceProperty] public bool NoTitle => Title == null;
+
+        [DataSourceProperty]
+        public string NoTitleHeaderText => new TextObject("{=BKnoSovereignHeader}No Sovereign Title").ToString();
+
+        [DataSourceProperty]
+        public string NoTitleDescriptionText
+        {
+            get
+            {
+                var baseText = new TextObject(
+                    "{=BKnoSovereignDesc}This realm does not yet hold a de jure sovereign Banner Kings title. Government, Succession, Contract Aspects, and Demesne Laws unlock once a Kingdom title is founded (via Decisions → Found Kingdom) or an existing crown is usurped.")
+                    .ToString();
+
+                if (Kingdom != null && Kingdom.Leader == Hero.MainHero && BannerKingsConfig.Instance.TitleModel != null)
+                {
+                    try
+                    {
+                        var foundAction = BannerKingsConfig.Instance.TitleModel.GetFoundKingdom(Kingdom, Hero.MainHero);
+                        if (foundAction?.Reason != null)
+                        {
+                            var statusText = new TextObject("{=BKnoSovereignStatus}Found Kingdom status: {REASON}")
+                                .SetTextVariable("REASON", foundAction.Reason)
+                                .ToString();
+                            return baseText + "\n\n" + statusText;
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore model errors on newly created / partially initialized realms
+                    }
+                }
+
+                return baseText;
+            }
+        }
+
+        public void UpdateTitle(FeudalTitle title)
+        {
+            if (Title == title) return;
+            Title = title;
+            KingdomSelector = null;
+            OnPropertyChanged(nameof(HasTitle));
+            OnPropertyChanged(nameof(NoTitle));
+            OnPropertyChanged(nameof(NoTitleDescriptionText));
+        }
+
         public override void RefreshValues()
         {
             base.RefreshValues();
@@ -48,7 +96,13 @@ namespace BannerKings.UI.VanillaTabs.Kingdoms
             Heirs.Clear();
             Aspects.Clear();
 
-            if (KingdomSelector == null)
+            if (diplomacy == null && Kingdom != null)
+            {
+                diplomacy = TaleWorlds.CampaignSystem.Campaign.Current
+                    .GetCampaignBehavior<BKDiplomacyBehavior>()?.GetKingdomDiplomacy(Kingdom);
+            }
+
+            if (KingdomSelector == null && Kingdom != null && BannerKingsConfig.Instance.TitleManager != null)
             {
                 KingdomSelector = new SelectorVM<BKItemVM>(0, OnKingdomChange);
                 var selectorIndex = 0;
@@ -59,21 +113,29 @@ namespace BannerKings.UI.VanillaTabs.Kingdoms
                     bool available = true;
                     if (title.Sovereign != null && titles.Contains(title.Sovereign)) available = false;
                     TextObject description = available ? new TextObject("{=q7Bk0wGf}Administer the laws of the {TITLE}, a legal dominion represented by the {REALM}.")
-                        .SetTextVariable("TITLE", Title.FullName)
+                        .SetTextVariable("TITLE", title.FullName)
                         .SetTextVariable("REALM", Kingdom.Name)
                         :
                         new TextObject("{=LprJYC1C}Administering the laws of the {TITLE} is not possible, as this title is subjected to the laws of {SOVEREIGN}.")
-                        .SetTextVariable("TITLE", Title.FullName)
-                        .SetTextVariable("SOVEREIGN", title.Sovereign.FullName);
+                        .SetTextVariable("TITLE", title.FullName)
+                        .SetTextVariable("SOVEREIGN", title.Sovereign?.FullName ?? TextObject.GetEmpty());
                     var item = new BKItemVM(selectorIndex, available, title.FullName, title.FullName);
                     KingdomSelector.AddItem(item);
                     if (title == Title) selectedIndex = selectorIndex;
                     selectorIndex++;
                 }
 
-                KingdomSelector.SelectedIndex = selectedIndex;
+                if (titles.Count > 0)
+                {
+                    KingdomSelector.SelectedIndex = selectedIndex;
+                }
                 KingdomSelector.SetOnChangeAction(OnKingdomChange);
             }
+
+            OnPropertyChanged(nameof(HasTitle));
+            OnPropertyChanged(nameof(NoTitle));
+            OnPropertyChanged(nameof(HasDiplomacy));
+            OnPropertyChanged(nameof(NoTitleDescriptionText));
 
             if (Title != null)
             {
@@ -132,17 +194,22 @@ namespace BannerKings.UI.VanillaTabs.Kingdoms
 
         public void OnKingdomChange(SelectorVM<BKItemVM> obj)
         {
-            if (obj.SelectedItem != null)
+            if (obj?.SelectedItem != null && Kingdom != null && BannerKingsConfig.Instance.TitleManager != null)
             {
                 var vm = obj.GetCurrentItem();
-                KingdomSelector.SelectedIndex = vm.Value;
-                Title = BannerKingsConfig.Instance.TitleManager.GetSovereignTitleList(Kingdom)[vm.Value];
-                RefreshValues();
+                var titles = BannerKingsConfig.Instance.TitleManager.GetSovereignTitleList(Kingdom);
+                if (vm != null && vm.Value >= 0 && vm.Value < titles.Count)
+                {
+                    KingdomSelector.SelectedIndex = vm.Value;
+                    Title = titles[vm.Value];
+                    RefreshValues();
+                }
             }
         }
 
         private void OnChange(SelectorVM<BKDemesneLawItemVM> obj)
         {
+            if (Title?.Contract == null) return;
             if (obj.SelectedItem != null)
             {
                 var vm = obj.GetCurrentItem();
@@ -173,6 +240,7 @@ namespace BannerKings.UI.VanillaTabs.Kingdoms
         [DataSourceMethod]
         private void ChangeGovernment()
         {
+            if (Title?.Contract == null) return;
             List<InquiryElement> aspects = new List<InquiryElement>(4);
             foreach (var government in DefaultGovernments.Instance.All)
             {
@@ -203,6 +271,7 @@ namespace BannerKings.UI.VanillaTabs.Kingdoms
         [DataSourceMethod]
         private void ChangeSuccession()
         {
+            if (Title?.Contract == null) return;
             List<InquiryElement> aspects = new List<InquiryElement>(6);
             foreach (var succession in DefaultSuccessions.Instance.All)
             {
@@ -234,6 +303,7 @@ namespace BannerKings.UI.VanillaTabs.Kingdoms
         [DataSourceMethod]
         private void ChangeInheritance()
         {
+            if (Title?.Contract == null) return;
             List<InquiryElement> aspects = new List<InquiryElement>(6);
             foreach (var inheritance in DefaultInheritances.Instance.All)
             {
@@ -260,6 +330,7 @@ namespace BannerKings.UI.VanillaTabs.Kingdoms
         [DataSourceMethod]
         private void ChangeGender()
         {
+            if (Title?.Contract == null) return;
             List<InquiryElement> aspects = new List<InquiryElement>(3);
             foreach (var genderLaw in DefaultGenderLaws.Instance.All)
             {
@@ -431,28 +502,28 @@ namespace BannerKings.UI.VanillaTabs.Kingdoms
         public string StructureText => new TextObject("{=kyB8tkgY}Contract Structure").ToString();
 
         [DataSourceProperty]
-        public string GovernmentName => Title?.Contract.Government.Name.ToString();
+        public string GovernmentName => Title?.Contract?.Government?.Name?.ToString() ?? string.Empty;
 
         [DataSourceProperty]
-        public string SuccessionName => Title?.Contract.Succession.Name.ToString();
+        public string SuccessionName => Title?.Contract?.Succession?.Name?.ToString() ?? string.Empty;
 
         [DataSourceProperty]
-        public string InheritanceName => Title?.Contract.Inheritance.Name.ToString();
+        public string InheritanceName => Title?.Contract?.Inheritance?.Name?.ToString() ?? string.Empty;
 
         [DataSourceProperty]
-        public string GenderLawName => Title?.Contract.GenderLaw.Name.ToString();
+        public string GenderLawName => Title?.Contract?.GenderLaw?.Name?.ToString() ?? string.Empty;
 
         [DataSourceProperty]
-        public HintViewModel GovernmentHint => new HintViewModel(Title?.Contract.Government.Description);
+        public HintViewModel GovernmentHint => new HintViewModel(Title?.Contract?.Government?.Description);
 
         [DataSourceProperty]
-        public HintViewModel SuccessionHint => new HintViewModel(Title?.Contract.Succession.Description);
+        public HintViewModel SuccessionHint => new HintViewModel(Title?.Contract?.Succession?.Description);
 
         [DataSourceProperty]
-        public HintViewModel InheritanceHint => new HintViewModel(Title?.Contract.Inheritance.Description);
+        public HintViewModel InheritanceHint => new HintViewModel(Title?.Contract?.Inheritance?.Description);
 
         [DataSourceProperty]
-        public HintViewModel GenderLawHint => new HintViewModel(Title?.Contract.GenderLaw.Description);
+        public HintViewModel GenderLawHint => new HintViewModel(Title?.Contract?.GenderLaw?.Description);
 
         [DataSourceProperty]
         public string TaxText => new TextObject("{=!}Taxes").ToString();

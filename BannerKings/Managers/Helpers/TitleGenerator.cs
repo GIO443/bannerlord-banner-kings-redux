@@ -1,4 +1,5 @@
 ﻿using BannerKings.Managers.Titles;
+using BannerKings.Managers.Titles.Laws;
 using System.Collections.Generic;
 using System.Linq;
 using System.Xml;
@@ -42,20 +43,49 @@ namespace BannerKings.Managers.Helpers
 
         public static void FoundKingdom(TitleAction action, FeudalContract contract = null)
         {
+            var kingdom = action.ActionTaker.Clan.Kingdom;
+            var resolvedContract = contract ?? action.Title?.Contract ?? GenerateContract("feudal");
+
+            // Compute the discounted FoundKingdom action BEFORE CreateKingdom registers
+            // the sovereign title in TitleManager.Kingdoms — otherwise GetFoundKingdom
+            // returns early ("sovereign title already exists") before ApplyDiscounts.
+            TitleAction newAction = BannerKingsConfig.Instance.TitleModel.GetFoundKingdom(kingdom, action.ActionTaker);
+
             FeudalTitle newTitle = CreateKingdom(action.ActionTaker, 
-                action.ActionTaker.Clan.Kingdom, 
+                kingdom, 
                 TitleType.Kingdom, 
                 new List<FeudalTitle>(action.Vassals),
-                contract != null ? contract : action.Title.Contract);
+                resolvedContract);
 
-            action.Title.DriftTitle(newTitle, false);
+            if (newTitle.Contract != null)
+            {
+                newTitle.PostInitialize();
+                var adequateLaws = DefaultDemesneLaws.Instance.GetAdequateLaws(newTitle);
+                if (newTitle.Contract.DemesneLaws == null || newTitle.Contract.DemesneLaws.Count == 0)
+                {
+                    newTitle.SetLaws(adequateLaws);
+                }
+                else
+                {
+                    foreach (var law in adequateLaws)
+                    {
+                        if (!newTitle.Contract.DemesneLaws.Any(x => x.LawType == law.LawType))
+                        {
+                            newTitle.Contract.DemesneLaws.Add(law);
+                        }
+                    }
+                }
+            }
+
+            if (action.Title != null)
+            {
+                action.Title.DriftTitle(newTitle, false);
+            }
             foreach (var vassal in action.Vassals)
             {
                 vassal.DriftTitle(newTitle);
             }
 
-            TitleAction newAction = BannerKingsConfig.Instance.TitleModel.GetFoundKingdom(action.ActionTaker.Clan.Kingdom, 
-                action.ActionTaker);
             newAction.SetTile(newTitle);
 
             BannerKingsConfig.Instance.TitleManager.CreateTitle(newAction);
