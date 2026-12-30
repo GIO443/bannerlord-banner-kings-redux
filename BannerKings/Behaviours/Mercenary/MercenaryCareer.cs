@@ -48,6 +48,18 @@ namespace BannerKings.Behaviours.Mercenary
         [SaveableProperty(10)] public CampaignTime ContractDueDate { get; private set; }
         [SaveableProperty(11)] public CampaignTime LastDismissal { get; private set; }
 
+        public bool HasActiveContractTerm =>
+            Kingdom != null && ContractDueDate != CampaignTime.Never && ContractDueDate != CampaignTime.Zero && ContractDueDate.IsFuture;
+
+        public int ContractDaysRemaining =>
+            HasActiveContractTerm ? MathF.Ceiling(ContractDueDate.RemainingDaysFromNow) : 0;
+
+        public void ClearActiveContract()
+        {
+            Kingdom = null;
+            ContractDueDate = CampaignTime.Never;
+        }
+
         public void AddPoints()
         {
             KingdomProgress[Kingdom] += 1000f;
@@ -141,7 +153,8 @@ namespace BannerKings.Behaviours.Mercenary
             // decides when the clan leaves.
             if (!Settings.BannerKingsSettings.MercenaryContractsEnabled) return;
 
-            if (ContractDueDate.IsNow || ContractDueDate.IsPast)
+            if (ContractDueDate != CampaignTime.Never && ContractDueDate != CampaignTime.Zero
+                && (ContractDueDate.IsNow || ContractDueDate.IsPast))
             {
                 if (Clan == Clan.PlayerClan)
                 {
@@ -163,11 +176,15 @@ namespace BannerKings.Behaviours.Mercenary
                             true,
                             true);
                     }
+                    else
+                    {
+                        EndContract(true);
+                    }
                 }
                 else if (Kingdom.RulingClan == Clan.PlayerClan)
                 {
                     InformationManager.ShowInquiry(new InquiryData(new TextObject("{=!}Mercenary Contract").ToString(),
-                            new TextObject("{=!}The due date for your service to the {CLAN} has come. It is your choice to extend the binding of the contract for another year, until {DATE}. Doing so will make it unlikely for them to preemptively leave their service. They will also expect to not be release from this duty - releasing them before the due date will negatively impact their predisposition towards you.")
+                            new TextObject("{=!}The due date for {CLAN}'s service to your realm has come. It is your choice to extend the binding of the contract for another year, until {DATE}. Doing so will make it unlikely for them to preemptively leave their service, though releasing them before the new due date will negatively impact their predisposition towards you. Rejecting concludes the contract here and now with no penalty, as the agreed term has been served in full.")
                             .SetTextVariable("CLAN", Clan.Name)
                             .SetTextVariable("DATE", CampaignTime.YearsFromNow(1f).ToString())
                             .ToString(),
@@ -176,7 +193,7 @@ namespace BannerKings.Behaviours.Mercenary
                             GameTexts.FindText("str_accept").ToString(),
                             GameTexts.FindText("str_reject").ToString(),
                             () => ExtendTime(),
-                            null,
+                            () => EndContract(),
                             Utils.Helpers.GetKingdomDecisionSound()),
                             true,
                             true);
@@ -317,11 +334,16 @@ namespace BannerKings.Behaviours.Mercenary
 
         public void CheckFiring(Kingdom kingdom)
         {
+            if (kingdom == null) return;
             DiplomacyModel model = BannerKingsConfig.Instance.DiplomacyModel;
-            int remainingDays = (int)ContractDueDate.RemainingDaysFromNow;
+            int remainingDays = ContractDaysRemaining;
             bool earlyFiring = remainingDays > 0;
 
-            if (!earlyFiring) FireMercenary(kingdom);
+            if (!earlyFiring)
+            {
+                FireMercenary(kingdom);
+                return;
+            }
 
             if (Clan != Clan.PlayerClan)
             {
@@ -419,7 +441,7 @@ namespace BannerKings.Behaviours.Mercenary
                                 .SetTextVariable("KINGDOM", kingdom.Name)
                                 .SetTextVariable("RULER", kingdom.Leader.Name)
                                 .ToString(),
-                                null,
+                                options,
                                 true,
                                 1,
                                 1,
@@ -427,6 +449,7 @@ namespace BannerKings.Behaviours.Mercenary
                                 "",
                                 (List<InquiryElement> list) =>
                                 {
+                                    if (list == null || list.Count == 0) return;
                                     Kingdom enemy = (Kingdom)list.First().Identifier;
                                     LeaveForEnemy(kingdom, enemy);
                                 },
@@ -471,24 +494,29 @@ namespace BannerKings.Behaviours.Mercenary
 
         public int GetFiringGoldReward(Kingdom kingdom)
         {
+            if (!HasActiveContractTerm || kingdom?.RulingClan?.Leader == null) return 0;
             float generosity = kingdom.RulingClan.Leader.GetTraitLevel(DefaultTraits.Generosity);
             float cashBack = 0.5f + (generosity * 0.25f);
             float reward = Clan.Influence * (1f / Campaign.Current.Models.ClanFinanceModel.RevenueSmoothenFraction()) * Clan.MercenaryAwardMultiplier;
-            return MathF.Ceiling(reward * ContractDueDate.RemainingDaysFromNow * cashBack);
+            return MathF.Max(0, MathF.Ceiling(reward * ContractDueDate.RemainingDaysFromNow * cashBack));
         }
 
-        public float GetFiringRelationImpact() =>
-            ContractDueDate.RemainingDaysFromNow > 0 ? - MBMath.Map(ContractDueDate.RemainingDaysFromNow, 1, CampaignTime.DaysInYear, 15, 50) : 0;
+        public float GetFiringRelationImpact()
+        {
+            int daysLeft = ContractDaysRemaining;
+            return daysLeft > 0 ? -MBMath.Map(MathF.Min(daysLeft, CampaignTime.DaysInYear), 1, CampaignTime.DaysInYear, 15, 50) : 0;
+        }
 
         public void RemoveKingdom(Kingdom kingdom, bool fired = false)
         {
             if (Kingdom != kingdom) return;
 
-            int daysLeft = (int)ContractDueDate.RemainingDaysFromNow;
+            int daysLeft = ContractDaysRemaining;
+            Hero ruler = kingdom?.RulingClan?.Leader;
             if (Settings.BannerKingsSettings.MercenaryContractsEnabled
-                && daysLeft > 0 && daysLeft < (CampaignTime.DaysInYear + 1))
+                && daysLeft > 0 && daysLeft <= CampaignTime.DaysInYear
+                && ruler != null && Clan.Leader != null)
             {
-                Hero ruler = kingdom.RulingClan.Leader;
                 float relation = -MBMath.Map(daysLeft, 1, CampaignTime.DaysInYear, 15, 50);
                 if (!fired)
                 {
@@ -538,20 +566,50 @@ namespace BannerKings.Behaviours.Mercenary
 
         public void ExtendTime() => ContractDueDate = CampaignTime.YearsFromNow(1f);
 
-        // Decline to renew an expired contract: leave the kingdom now. Only
-        // reached from the due-date renewal inquiry, so the term has fully
-        // elapsed - ApplyByLeaveKingdomAsMercenary fires OnClanChangedKingdom
-        // -> RemoveKingdom, whose daysLeft <= 0 branch waives the relation /
+        // Decline to renew an expired contract (or kingdom declined to renew):
+        // leave the kingdom now. Only reached once the due date has elapsed -
+        // ApplyByLeaveKingdomAsMercenary fires OnClanChangedKingdom ->
+        // RemoveKingdom, whose daysLeft <= 0 branch waives the relation /
         // reputation penalty. No lord visit, no penalty.
-        public void EndContract()
+        public void EndContract(bool declinedByKingdom = false)
         {
             var kingdom = Kingdom;
             if (kingdom == null || !Clan.IsUnderMercenaryService) return;
+            bool playerWasRuler = kingdom.RulingClan == Clan.PlayerClan;
             ChangeKingdomAction.ApplyByLeaveKingdomAsMercenary(Clan);
             if (Clan == Clan.PlayerClan)
             {
+                if (declinedByKingdom)
+                {
+                    InformationManager.ShowInquiry(new InquiryData(
+                        new TextObject("{=!}Mercenary Contract Concluded").ToString(),
+                        new TextObject("{=BKmercContractDeclined}The due date for your mercenary service to the {KINGDOM} has come, and they have elected not to renew your contract. Your clan has left their service with no penalty, as the agreed term was served in full.")
+                        .SetTextVariable("KINGDOM", kingdom.Name)
+                        .ToString(),
+                        true,
+                        false,
+                        GameTexts.FindText("str_ok").ToString(),
+                        string.Empty,
+                        null,
+                        null,
+                        Utils.Helpers.GetKingdomDecisionSound()),
+                        true,
+                        true);
+                }
+                else
+                {
+                    InformationManager.DisplayMessage(new InformationMessage(
+                        new TextObject("{=BKmercContractEnd}Your mercenary contract with the {KINGDOM} has concluded. The agreed term was served in full, so there is no penalty.")
+                        .SetTextVariable("KINGDOM", kingdom.Name)
+                        .ToString(),
+                        Color.FromUint(Utils.TextHelper.COLOR_LIGHT_BLUE)));
+                }
+            }
+            else if (playerWasRuler)
+            {
                 InformationManager.DisplayMessage(new InformationMessage(
-                    new TextObject("{=BKmercContractEnd}Your mercenary contract with the {KINGDOM} has concluded. The agreed term was served in full, so there is no penalty.")
+                    new TextObject("{=BKmercContractEndRuler}The mercenary contract of {CLAN} with the {KINGDOM} has concluded. The agreed term was served in full, so there is no penalty.")
+                    .SetTextVariable("CLAN", Clan.Name)
                     .SetTextVariable("KINGDOM", kingdom.Name)
                     .ToString(),
                     Color.FromUint(Utils.TextHelper.COLOR_LIGHT_BLUE)));

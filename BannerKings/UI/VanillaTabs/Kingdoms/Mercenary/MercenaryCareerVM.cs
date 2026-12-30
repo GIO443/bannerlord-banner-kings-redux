@@ -126,7 +126,7 @@ namespace BannerKings.UI.VanillaTabs.Kingdoms.Mercenary
             // Career exists. Fill clan-level state — reputation and total
             // service days survive across contracts / kingdoms.
             ReputationText = FormatValue(Career.Reputation);
-            TimeText = new TextObject("{=BKmercSvcOver}{DAYS} days served - contract term complete, renew or leave freely")
+            TimeText = new TextObject("{=BKmercSvcNoContract}{DAYS} days served")
                 .SetTextVariable("DAYS", Career.ServiceDays)
                 .ToString();
 
@@ -148,7 +148,7 @@ namespace BannerKings.UI.VanillaTabs.Kingdoms.Mercenary
             // state (the original v1.8.x behavior).
             PointsText = Career.GetPoints(Career.Kingdom).ToString();
 
-            var contractDaysLeft = (int)Career.ContractDueDate.RemainingDaysFromNow;
+            var contractDaysLeft = Career.ContractDaysRemaining;
             TimeText = (!Settings.BannerKingsSettings.MercenaryContractsEnabled
                 ? new TextObject("{=BKmercSvcNoContract}{DAYS} days served")
                 : contractDaysLeft > 0
