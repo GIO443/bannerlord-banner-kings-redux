@@ -343,11 +343,14 @@ namespace BannerKings.UI.VanillaTabs.Kingdoms.Mercenary
                     }
                     else if (option == "edit-clear")
                     {
-                        var customTroop = Career.GetTroop(Career.Kingdom, false);
-                        customTroop.CreateEquipments();
-                        InformationManager.DisplayMessage(new InformationMessage(new TextObject("{=6NE71rPk}All equipments removed for custom troop {NAME}.")
-                            .SetTextVariable("NAME", customTroop.Character.Name)
-                            .ToString()));
+                        var customTroop = Career.GetTroop(Career.Kingdom, levy);
+                        if (customTroop != null)
+                        {
+                            customTroop.CreateEquipments();
+                            InformationManager.DisplayMessage(new InformationMessage(new TextObject("{=6NE71rPk}All equipments removed for custom troop {NAME}.")
+                                .SetTextVariable("NAME", customTroop.Character.Name)
+                                .ToString()));
+                        }
                     }
                     else
                     {
