@@ -107,7 +107,8 @@ namespace BannerKings.UI.VanillaTabs.Clans
              
 
             bool inventory = false;
-                WorkshopData data = TaleWorlds.CampaignSystem.Campaign.Current.GetCampaignBehavior<BKWorkshopBehavior>().GetInventory(workshop);
+                WorkshopData data = TaleWorlds.CampaignSystem.Campaign.Current?
+                    .GetCampaignBehavior<BKWorkshopBehavior>()?.GetInventory(workshop);
                 if (data != null)
                 {
                     if (data.IsRunningOnInventory)
