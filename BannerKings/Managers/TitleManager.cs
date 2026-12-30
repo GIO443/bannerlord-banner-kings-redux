@@ -818,6 +818,11 @@ namespace BannerKings.Managers
 
         public void GiveLordshipOnKingdomJoin(Kingdom newKingdom, Clan clan, bool force = false)
         {
+            if (newKingdom == null || clan?.Leader == null)
+            {
+                return;
+            }
+
             var clanTitles = GetAllDeJure(clan.Leader);
             if (clanTitles.Count > 0)
             {
@@ -825,59 +830,75 @@ namespace BannerKings.Managers
             }
 
             var sovereign = GetSovereignTitle(newKingdom);
-            if (sovereign?.Contract == null)
+            if (!force)
             {
-                return;
-            }
-
-            if (force)
-            {
-                goto GIVE;
-            }
-
-            if (!sovereign.Contract.ContractAspects.Contains(DefaultContractAspects.Instance.Enfeoffment))
-            {
-                return;
-            }
-
-        GIVE:
-            Hero owner = newKingdom.Leader;
-            var titles = GetAllDeJure(newKingdom.Leader);
-            if (titles.Count == 0 || titles.FindAll(x => x.TitleType == TitleType.Lordship).Count == 0)
-            {
-                foreach (Clan kingdomClan in newKingdom.Clans)
+                if (sovereign?.Contract == null)
                 {
-                    if (kingdomClan != Clan.PlayerClan)
-                    {
-                        owner = kingdomClan.Leader;
-                        titles = GetAllDeJure(kingdomClan.Leader);
-                        if (titles.Count > 0 && titles.FindAll(x => x.TitleType == TitleType.Lordship).Count > 0)
-                        {
-                            break;
-                        }
-                    }
+                    return;
+                }
+
+                if (!sovereign.Contract.ContractAspects.Contains(DefaultContractAspects.Instance.Enfeoffment))
+                {
+                    return;
                 }
             }
 
-            var lordships = titles.FindAll(x => x.TitleType == TitleType.Lordship);
-            if (lordships.Count == 0)
+            // Build candidate grantors: kingdom ruler first, then every other
+            // clan leader in the kingdom. For each grantor, pick the lowest-
+            // hearth village lordship whose Grant action is actually Possible
+            // (deFacto == owner, not the grantor's highest title), rather than
+            // stopping at the first lordship and silently failing TakeAction.
+            var candidateOwners = new List<Hero>();
+            if (newKingdom.Leader != null && newKingdom.Leader != clan.Leader)
             {
-                return;
+                candidateOwners.Add(newKingdom.Leader);
+            }
+            foreach (Clan kingdomClan in newKingdom.Clans)
+            {
+                if (kingdomClan != null && kingdomClan != clan && kingdomClan != Clan.PlayerClan
+                    && kingdomClan.Leader != null && !candidateOwners.Contains(kingdomClan.Leader))
+                {
+                    candidateOwners.Add(kingdomClan.Leader);
+                }
             }
 
-            var lordship = (from l in lordships where l.Fief != null select l into x orderby x.Fief.Village.Hearth select x)
-                .FirstOrDefault();
-            if (lordship != null)
+            FeudalTitle grantedLordship = null;
+            TitleAction grantAction = null;
+            Hero grantor = null;
+            foreach (Hero owner in candidateOwners)
             {
-                var action = BannerKingsConfig.Instance.TitleModel.GetAction(ActionType.Grant, lordship, owner);
-                action.Influence = -BannerKingsConfig.Instance.TitleModel.GetGrantKnighthoodCost(owner)
+                var lordships = GetAllDeJure(owner)
+                    .Where(l => l.TitleType == TitleType.Lordship && l.Fief != null && l.Fief.Village != null)
+                    .OrderBy(l => l.Fief.Village.Hearth);
+
+                foreach (var candidate in lordships)
+                {
+                    var action = BannerKingsConfig.Instance.TitleModel.GetAction(ActionType.Grant, candidate, owner);
+                    if (action != null && action.Possible)
+                    {
+                        grantedLordship = candidate;
+                        grantAction = action;
+                        grantor = owner;
+                        break;
+                    }
+                }
+
+                if (grantAction != null)
+                {
+                    break;
+                }
+            }
+
+            if (grantedLordship != null && grantAction != null && grantor != null)
+            {
+                grantAction.Influence = -BannerKingsConfig.Instance.TitleModel.GetGrantKnighthoodCost(grantor)
                     .ResultNumber;
-                action.TakeAction(clan.Leader);
+                grantAction.TakeAction(clan.Leader);
 
                 if (clan == Clan.PlayerClan)
                 {
-                    GameTexts.SetVariable("FIEF", lordship.FullName);
-                    GameTexts.SetVariable("SOVEREIGN", sovereign.FullName);
+                    GameTexts.SetVariable("FIEF", grantedLordship.FullName);
+                    GameTexts.SetVariable("SOVEREIGN", sovereign != null ? sovereign.FullName : newKingdom.Name);
                     InformationManager.ShowInquiry(new InquiryData("Enfoeffement Right",
                         new TextObject("{=pmmxMLmr}You have been generously granted the {FIEF} as part of your vassal rights to the {SOVEREIGN}.").ToString(),
                         true, false, GameTexts.FindText("str_done").ToString(), null, null, null));
