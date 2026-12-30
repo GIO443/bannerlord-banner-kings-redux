@@ -353,7 +353,7 @@ namespace BannerKings.Models.Vanilla
 
                 result.Add(baseNumber * (career.Reputation - factor), new TextObject("{=!}Reputation"));
 
-                if (career.ContractDueDate.IsFuture)
+                if (career.Kingdom == kingdom && career.HasActiveContractTerm)
                     result.Add(baseNumber * (career.ContractDueDate.RemainingDaysFromNow / CampaignTime.DaysInYear), 
                         new TextObject("{=!}Contract due date"));
 
@@ -384,7 +384,7 @@ namespace BannerKings.Models.Vanilla
 
                 if (career != null)
                 {
-                    if (career.ContractDueDate.IsFuture)
+                    if (career.Kingdom == kingdom && career.HasActiveContractTerm)
                         result.AddFactor(-0.8f, new TextObject("{=!}Contract due date"));
                 }
 
@@ -494,7 +494,7 @@ namespace BannerKings.Models.Vanilla
 
             if (career != null)
             {
-                if (career.ContractDueDate.IsFuture)
+                if (career.Kingdom == kingdom && career.HasActiveContractTerm)
                     result.AddFactor(-0.8f, new TextObject("{=!}Contract due date"));
 
                 Religion mercenaryReligion = BannerKingsConfig.Instance.ReligionsManager.GetHeroReligion(mercenaryClan.Leader);

@@ -154,13 +154,22 @@ namespace BannerKings.Behaviours.Mercenary
             if (detail == ChangeKingdomAction.ChangeKingdomActionDetail.JoinAsMercenary)
             {
                 if (Settings.BannerKingsSettings.MercenaryContractsEnabled) AddDownPayment(clan, newKingdom);
-                AddCareer(clan, newKingdom);
+                MercenaryCareer career = GetCareer(clan);
+                if (career == null) AddCareer(clan, newKingdom);
+                else if (newKingdom != null) career.AddKingdom(newKingdom);
             }
-
-            if (detail == ChangeKingdomAction.ChangeKingdomActionDetail.LeaveAsMercenary)
+            else if (detail == ChangeKingdomAction.ChangeKingdomActionDetail.LeaveAsMercenary)
             {
                 MercenaryCareer career = GetCareer(clan);
                 if (career != null) career.RemoveKingdom(oldKingdom);
+            }
+            else if (clan != null && !clan.IsUnderMercenaryService)
+            {
+                // Transitioned out of mercenary service without LeaveAsMercenary
+                // (e.g. became a vassal, kingdom destroyed, rebellion): clear
+                // active contract state without applying an early-leave penalty.
+                MercenaryCareer career = GetCareer(clan);
+                if (career != null && career.Kingdom != null) career.ClearActiveContract();
             }
         }
 
@@ -248,7 +257,8 @@ namespace BannerKings.Behaviours.Mercenary
             {
                 if (clan.IsUnderMercenaryService)
                 {
-                    AddCareer(clan, clan.Kingdom);
+                    if (!careers.ContainsKey(clan)) AddCareer(clan, clan.Kingdom);
+                    else if (clan.Kingdom != null && careers[clan].Kingdom != clan.Kingdom) careers[clan].AddKingdom(clan.Kingdom);
                 }
             }
         }
