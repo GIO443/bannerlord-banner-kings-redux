@@ -21,6 +21,7 @@ namespace BannerKings.UI
     {
         public string id;
         private GauntletLayer Layer { get; set; }
+        private ScreenBase _attachedScreen;
         private BannerKingsViewModel VM { get; set; }
         private SpriteCategory categoryDeveloper, categoryEncyclopedia, categoryTownManagement;
 
@@ -55,13 +56,36 @@ namespace BannerKings.UI
             categoryTownManagement.Load(resourceContext, resourceDepot);
             //UIManager.Instance.BKScreen.OnFinalize();
             var tuple = GetVM(id);
-            Layer = new GauntletLayer("BannerKingsMapView", 500);
             if (tuple.Item1 != null)
             {
+                // Attach to ScreenManager.TopScreen (falling back to MapScreen.Instance)
+                // rather than hardcoding MapScreen.Instance. When a conversation is opened
+                // via Diplomacy's "Send Messenger" (or inside a keep/town 3D scene), the
+                // active screen is a MissionScreen pushed above MapScreen — adding the
+                // popup layer to MapScreen left MarriageProposalWindow hidden behind it.
+                ScreenBase targetScreen = ScreenManager.TopScreen ?? MapScreen.Instance;
+                if (targetScreen == null) return;
+
+                int localOrder = 500;
+                if (targetScreen.Layers != null)
+                {
+                    foreach (var existingLayer in targetScreen.Layers)
+                    {
+                        if (existingLayer?.InputRestrictions == null) continue;
+                        int order = existingLayer.InputRestrictions.Order;
+                        if (order < 10000 && order >= localOrder)
+                        {
+                            localOrder = order + 10;
+                        }
+                    }
+                }
+
+                Layer = new GauntletLayer("BannerKingsMapView", localOrder);
                 VM = tuple.Item1;
                 Layer.LoadMovie(tuple.Item2, tuple.Item1);
-                Layer.InputRestrictions.SetInputRestrictions(false);
-                MapScreen.Instance.AddLayer(Layer);
+                Layer.InputRestrictions.SetInputRestrictions(true);
+                targetScreen.AddLayer(Layer);
+                _attachedScreen = targetScreen;
                 ScreenManager.TrySetFocus(Layer);
             }
         }
@@ -120,6 +144,8 @@ namespace BannerKings.UI
                         return new ValueTuple<BannerKingsViewModel, string>(null, "ReligionStartPopup");
                     return new ValueTuple<BannerKingsViewModel, string>(new ReligionStartVM(), "ReligionStartPopup");
                 case "marriage":
+                    if (Hero.OneToOneConversationHero?.Clan == null)
+                        return new ValueTuple<BannerKingsViewModel, string>(null, "MarriageProposalWindow");
                     return new ValueTuple<BannerKingsViewModel, string>(new MarriageContractProposalVM(Hero.OneToOneConversationHero),
                         "MarriageProposalWindow");
                 default:
@@ -131,7 +157,11 @@ namespace BannerKings.UI
         {
             if (Layer != null)
             {
-                MapScreen.Instance.RemoveLayer(Layer);
+                Layer.InputRestrictions.ResetInputRestrictions();
+                ScreenManager.TryLoseFocus(Layer);
+                (_attachedScreen ?? MapScreen.Instance)?.RemoveLayer(Layer);
+                Layer = null;
+                _attachedScreen = null;
             }
         }
 
