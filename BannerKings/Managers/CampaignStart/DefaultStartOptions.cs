@@ -59,25 +59,47 @@ namespace BannerKings.Managers.CampaignStart
                 {
                     var items = Game.Current.ObjectManager.GetObjectTypeList<ItemObject>();
                     var sumpter = items.FirstOrDefault(x => x.StringId == "sumpter_horse");
-                    var template = Hero.MainHero.Culture.DefaultPartyTemplate;
+                    var culture = Hero.MainHero.Culture;
+                    var template = culture?.DefaultPartyTemplate;
 
                     var roster = MobileParty.MainParty.MemberRoster;
-                    for (var i = 0; i < 10; i++)
+                    if (template?.Stacks != null && template.Stacks.Count > 0)
                     {
-                        if (i >= 6)
+                        int highIdx = System.Math.Min(2, template.Stacks.Count - 1);
+                        int lowIdx = System.Math.Min(1, template.Stacks.Count - 1);
+                        for (var i = 0; i < 10; i++)
                         {
-                            roster.AddToCounts(template.Stacks[2].Character, 1);
+                            var troop = i >= 6 ? template.Stacks[highIdx].Character : template.Stacks[lowIdx].Character;
+                            if (troop != null)
+                            {
+                                roster.AddToCounts(troop, 1);
+                            }
                         }
-                        else
+                    }
+                    else if (culture?.BasicTroop != null)
+                    {
+                        roster.AddToCounts(culture.BasicTroop, 10);
+                    }
+
+                    if (sumpter != null)
+                    {
+                        MobileParty.MainParty.ItemRoster.AddToCounts(sumpter, 2);
+                    }
+                    Hero.MainHero.AddSkillXp(BKSkills.Instance.Scholarship, 2000);
+
+                    // Ensure a landed Indebted Lord starts at least at Clan Tier 1
+                    // (scaled automatically by BK's ClanRenown multiplier via ClanTierModel).
+                    if (Clan.PlayerClan.Tier < 1)
+                    {
+                        int tier1Renown = Campaign.Current?.Models?.ClanTierModel?.GetRequiredRenownForTier(1) ?? 50;
+                        float renownNeeded = (tier1Renown + 5f) - Clan.PlayerClan.Renown;
+                        if (renownNeeded > 0f)
                         {
-                            roster.AddToCounts(template.Stacks[1].Character, 1);
+                            Clan.PlayerClan.AddRenown(renownNeeded, false);
                         }
                     }
 
-                    MobileParty.MainParty.ItemRoster.AddToCounts(sumpter, 2);
-                    Hero.MainHero.AddSkillXp(BKSkills.Instance.Scholarship, 2000);
-
-                    Kingdom kingdom = Kingdom.All.FirstOrDefault(x => x.Culture == Hero.MainHero.Culture);
+                    Kingdom kingdom = ResolveIndebtedLordKingdom();
                     if (kingdom != null)
                     {
                         ChangeKingdomAction.ApplyByJoinToKingdom(Clan.PlayerClan, kingdom, default(CampaignTime), false);
@@ -247,6 +269,50 @@ namespace BannerKings.Managers.CampaignStart
                 0f,
                 null,
                 DefaultLifestyles.Instance.Gladiator);
+        }
+
+        private static Kingdom ResolveIndebtedLordKingdom()
+        {
+            var activeKingdoms = Kingdom.All.Where(x => x != null && !x.IsEliminated).ToList();
+            if (activeKingdoms.Count == 0) return null;
+
+            var culture = Hero.MainHero.Culture;
+            if (culture != null)
+            {
+                var sameCulture = activeKingdoms.Where(x => x.Culture == culture).ToList();
+                if (sameCulture.Count > 0)
+                {
+                    return sameCulture.FirstOrDefault(x => BannerKingsConfig.Instance.TitleManager.GetSovereignTitle(x) != null)
+                        ?? sameCulture[0];
+                }
+            }
+
+            // Fallback for subcultures / culture mods (e.g. BKCE) that do not have
+            // an independent kingdom of their own culture: pick the kingdom owning
+            // the nearest settlement to the player's starting position.
+            if (MobileParty.MainParty != null)
+            {
+                var pos = MobileParty.MainParty.GetPosition2D;
+                Kingdom nearest = null;
+                float bestDistSq = float.MaxValue;
+                foreach (var settlement in TaleWorlds.CampaignSystem.Settlements.Settlement.All)
+                {
+                    if (settlement == null || (!settlement.IsTown && !settlement.IsCastle && !settlement.IsVillage)) continue;
+                    if (settlement.MapFaction is Kingdom k && !k.IsEliminated)
+                    {
+                        float d = settlement.GetPosition2D.DistanceSquared(pos);
+                        if (d < bestDistSq)
+                        {
+                            bestDistSq = d;
+                            nearest = k;
+                        }
+                    }
+                }
+                if (nearest != null) return nearest;
+            }
+
+            return activeKingdoms.FirstOrDefault(x => BannerKingsConfig.Instance.TitleManager.GetSovereignTitle(x) != null)
+                ?? activeKingdoms[0];
         }
 
         private static void TryGrantStarterShip(CultureObject culture)
