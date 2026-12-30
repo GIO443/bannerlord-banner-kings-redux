@@ -71,9 +71,14 @@ namespace BannerKings.Models.Vanilla
 
         public override int GetCostForNotable(Workshop workshop)
         {
+            if (workshop == null) return 0;
+
             float result = base.GetCostForNotable(workshop);
-            result *= BannerKingsConfig.Instance.EconomyModel.CalculateProductionQuality(workshop.Settlement)
-                .ResultNumber;
+            if (workshop.Settlement != null && BannerKingsConfig.Instance?.EconomyModel != null)
+            {
+                result *= BannerKingsConfig.Instance.EconomyModel.CalculateProductionQuality(workshop.Settlement)
+                    .ResultNumber;
+            }
 
             result += GetInventoryCost(workshop);
 
@@ -82,25 +87,35 @@ namespace BannerKings.Models.Vanilla
 
         public override int GetCostForPlayer(Workshop workshop)
         {
+            if (workshop == null) return 0;
+
             float result = base.GetCostForPlayer(workshop);
             result += (int)(GetDailyExpense(workshop).ResultNumber * 15f * CampaignTime.DaysInYear);
             
-            if (workshop.Owner.OwnedWorkshops.Count == 1)
+            if (workshop.Owner != null)
             {
-                result *= 1.15f;
+                if (workshop.Owner.OwnedWorkshops.Count == 1)
+                {
+                    result *= 1.15f;
+                }
+
+                if (workshop.Owner.IsNotable && workshop.Owner.OwnedAlleys.Count == 0)
+                {
+                    result *= 1.15f;
+                }
             }
 
-            if (workshop.Owner.IsNotable && workshop.Owner.OwnedAlleys.Count == 0)
+            if (Hero.MainHero != null)
             {
-                result *= 1.15f;
+                result *= 1f + (Hero.MainHero.OwnedWorkshops.Count * 0.05f);
             }
-
-            result *= 1f + (Hero.MainHero.OwnedWorkshops.Count * 0.05f);
             return (int) result;
         }
 
         public override ExplainedNumber GetBuyingCostExplained(Workshop workshop, Hero buyer, bool descriptions = false)
         {
+            if (workshop == null) return new ExplainedNumber(0f, descriptions);
+
             ExplainedNumber result = new ExplainedNumber(base.GetCostForPlayer(workshop), descriptions, 
                 new TextObject("{=LiC18pJC}Equipment costs"));
             result.Add((int)(GetDailyExpense(workshop).ResultNumber * 15f * CampaignTime.DaysInYear),
@@ -108,32 +123,46 @@ namespace BannerKings.Models.Vanilla
 
             result.Add(GetInventoryCost(workshop), new TextObject("{=u5LQxWO5}Workshop inventory"));
 
-            if (workshop.Owner.OwnedWorkshops.Count == 1)
+            if (workshop.Owner != null)
             {
-                result.AddFactor(0.15f, new TextObject("{=jiLxCXBW}{OWNER}'s only workshop")
-                    .SetTextVariable("OWNER", workshop.Owner.Name));
+                if (workshop.Owner.OwnedWorkshops.Count == 1)
+                {
+                    result.AddFactor(0.15f, new TextObject("{=jiLxCXBW}{OWNER}'s only workshop")
+                        .SetTextVariable("OWNER", workshop.Owner.Name));
+                }
+
+                if (workshop.Owner.IsNotable && workshop.Owner.OwnedAlleys.Count == 0 && workshop.Owner.OwnedCaravans.Count == 0)
+                {
+                    result.AddFactor(0.15f, new TextObject("{=uNzd25jE}{OWNER} has no other incomes")
+                        .SetTextVariable("OWNER", workshop.Owner.Name));
+                }
             }
 
-            if (workshop.Owner.IsNotable && workshop.Owner.OwnedAlleys.Count == 0 && workshop.Owner.OwnedCaravans.Count == 0)
+            if (buyer != null)
             {
-                result.AddFactor(0.15f, new TextObject("{=uNzd25jE}{OWNER} has no other incomes")
-                    .SetTextVariable("OWNER", workshop.Owner.Name));
+                result.AddFactor(buyer.OwnedWorkshops.Count * 0.05f, new TextObject("{=jhWhrK2B}{BUYER} has {COUNT} workshop(s)")
+                    .SetTextVariable("BUYER", buyer.Name)
+                    .SetTextVariable("COUNT", buyer.OwnedWorkshops.Count));
             }
-
-            result.AddFactor(buyer.OwnedWorkshops.Count * 0.05f, new TextObject("{=jhWhrK2B}{BUYER} has {COUNT} workshop(s)")
-                .SetTextVariable("BUYER", buyer.Name)
-                .SetTextVariable("COUNT", buyer.OwnedWorkshops.Count));
             return result;
         }
 
         public override int GetInventoryCost(Workshop workshop)
         {
+            if (workshop?.Settlement?.Town == null) return 0;
+
             int cost = 0;
-            WorkshopData data = TaleWorlds.CampaignSystem.Campaign.Current.GetCampaignBehavior<BKWorkshopBehavior>().GetInventory(workshop);
-            if (data != null)
+            // BKWorkshopBehavior is retired in Redux (BetterEconomy owns workshops),
+            // so GetCampaignBehavior<BKWorkshopBehavior>() returns null unless a
+            // sub-mod registers it. Guard the chain so callers such as bankrupt
+            // workshop handovers don't throw NRE.
+            WorkshopData data = TaleWorlds.CampaignSystem.Campaign.Current?
+                .GetCampaignBehavior<BKWorkshopBehavior>()?.GetInventory(workshop);
+            if (data?.Inventory != null)
             {
                 foreach (var element in data.Inventory)
                 {
+                    if (element.EquipmentElement.Item == null) continue;
                     int price = workshop.Settlement.Town.GetItemPrice(element.EquipmentElement, null, true);
                     cost += (int)(price * (float)element.Amount);
                 }
