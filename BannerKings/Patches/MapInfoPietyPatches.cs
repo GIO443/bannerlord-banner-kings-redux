@@ -1,11 +1,10 @@
-using System.Collections.Generic;
 using BannerKings.Managers.Institutions.Religions;
+using BannerKings.Settings;
 using BannerKings.UI;
 using HarmonyLib;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.ViewModelCollection;
 using TaleWorlds.CampaignSystem.ViewModelCollection.Map.MapBar;
-using TaleWorlds.Library.Information;
 
 namespace BannerKings.Patches
 {
@@ -17,57 +16,115 @@ namespace BannerKings.Patches
     // 1.3.x's right panel is a templated data-bound list and additions
     // belong in the data source (PrimaryInfoItems), not as XML siblings.
     //
-    // RefreshValues postfix handles initial setup AND any vanilla rebuild
-    // (vanilla clears + recreates the items list inside RefreshValues).
-    // UpdatePlayerInfo postfix tracks the per-tick value/warning state.
+    // Note: vanilla MapInfoVM.RefreshValues() does NOT clear PrimaryInfoItems
+    // (it only refreshes existing items in place). Always reuse or deduplicate
+    // the existing "piety" item instead of unconditionally allocating and
+    // appending a new MapInfoItemVM on every RefreshValues call.
     internal static class MapInfoPietyPatches
     {
-        // Per-VM piety item handle. ConditionalWeakTable would be cleaner
-        // but a simple field works — there's only ever one MapInfoVM live
-        // (campaign map HUD).
+        private const string PietyVisualId = "piety";
         private static MapInfoItemVM _pietyItem;
+
+        private static bool IsReligionActive()
+        {
+            return BannerKingsSettings.Instance?.EnableReligion == true
+                && BannerKingsConfig.Instance?.ReligionsManager != null
+                && Hero.MainHero != null;
+        }
+
+        private static void RemoveAllPietyItems(MapInfoVM instance)
+        {
+            var items = instance?.PrimaryInfoItems;
+            if (items == null) return;
+
+            for (int i = items.Count - 1; i >= 0; i--)
+            {
+                var item = items[i];
+                if (item != null && (item == _pietyItem || item.VisualId == PietyVisualId))
+                {
+                    items.RemoveAt(i);
+                }
+            }
+        }
+
+        private static MapInfoItemVM EnsureSinglePietyItem(MapInfoVM instance)
+        {
+            var items = instance?.PrimaryInfoItems;
+            if (items == null) return null;
+
+            MapInfoItemVM kept = null;
+            for (int i = items.Count - 1; i >= 0; i--)
+            {
+                var item = items[i];
+                if (item != null && (item == _pietyItem || item.VisualId == PietyVisualId))
+                {
+                    if (kept == null)
+                    {
+                        kept = item;
+                    }
+                    else
+                    {
+                        items.RemoveAt(i);
+                    }
+                }
+            }
+
+            if (kept == null)
+            {
+                kept = new MapInfoItemVM(PietyVisualId, () =>
+                {
+                    var manager = BannerKingsConfig.Instance?.ReligionsManager;
+                    var hero = Hero.MainHero;
+                    var rel = (manager != null && hero != null) ? manager.GetHeroReligion(hero) : null;
+                    int current = (rel != null && manager != null && hero != null)
+                        ? (int)manager.GetPiety(rel, hero)
+                        : 0;
+                    return UIHelper.GetPietyTooltip(rel, hero, current);
+                });
+                items.Add(kept);
+            }
+
+            _pietyItem = kept;
+            return kept;
+        }
+
+        private static void UpdatePietyItemValues(MapInfoItemVM item, Religion religion, bool updateForced)
+        {
+            int piety = (int)BannerKingsConfig.Instance.ReligionsManager.GetPiety(religion, Hero.MainHero);
+            if (item.IntValue != piety || updateForced)
+            {
+                item.IntValue = piety;
+                item.Value = CampaignUIHelper.GetAbbreviatedValueTextFromValue(piety);
+            }
+            item.HasWarning = piety < 0;
+        }
 
         [HarmonyPatch(typeof(MapInfoVM), nameof(MapInfoVM.RefreshValues))]
         public static class RefreshValuesPatch
         {
             public static void Postfix(MapInfoVM __instance)
             {
-                if (BannerKingsConfig.Instance?.ReligionsManager == null) return;
-                if (Hero.MainHero == null) return;
+                if (__instance?.PrimaryInfoItems == null) return;
 
-                var religion = BannerKingsConfig.Instance.ReligionsManager.GetHeroReligion(Hero.MainHero);
-                if (religion == null)
+                if (!IsReligionActive())
                 {
-                    // Faithless — drop any stale item from a previous save.
-                    if (_pietyItem != null && __instance.PrimaryInfoItems != null
-                        && __instance.PrimaryInfoItems.Contains(_pietyItem))
-                    {
-                        __instance.PrimaryInfoItems.Remove(_pietyItem);
-                    }
+                    RemoveAllPietyItems(__instance);
                     _pietyItem = null;
                     return;
                 }
 
-                // Vanilla RefreshValues clears+repopulates the lists, so the
-                // old _pietyItem reference (if any) was just cleared. Build
-                // a fresh one and append to the primary row.
-                int initialPiety = (int)BannerKingsConfig.Instance.ReligionsManager.GetPiety(religion, Hero.MainHero);
-                _pietyItem = new MapInfoItemVM("piety", () =>
+                var religion = BannerKingsConfig.Instance.ReligionsManager.GetHeroReligion(Hero.MainHero);
+                if (religion == null)
                 {
-                    var rel = BannerKingsConfig.Instance.ReligionsManager.GetHeroReligion(Hero.MainHero);
-                    int current = rel != null
-                        ? (int)BannerKingsConfig.Instance.ReligionsManager.GetPiety(rel, Hero.MainHero)
-                        : 0;
-                    return UIHelper.GetPietyTooltip(rel, Hero.MainHero, current);
-                });
-                _pietyItem.IntValue = initialPiety;
-                _pietyItem.Value = CampaignUIHelper.GetAbbreviatedValueTextFromValue(initialPiety);
-                _pietyItem.HasWarning = initialPiety < 0;
+                    RemoveAllPietyItems(__instance);
+                    _pietyItem = null;
+                    return;
+                }
 
-                if (__instance.PrimaryInfoItems != null
-                    && !__instance.PrimaryInfoItems.Contains(_pietyItem))
+                var item = EnsureSinglePietyItem(__instance);
+                if (item != null)
                 {
-                    __instance.PrimaryInfoItems.Add(_pietyItem);
+                    UpdatePietyItemValues(item, religion, true);
                 }
             }
         }
@@ -77,26 +134,36 @@ namespace BannerKings.Patches
         {
             public static void Postfix(MapInfoVM __instance, bool updateForced)
             {
-                if (_pietyItem == null) return;
-                if (BannerKingsConfig.Instance?.ReligionsManager == null) return;
-                if (Hero.MainHero == null) return;
+                if (__instance?.PrimaryInfoItems == null) return;
+
+                if (!IsReligionActive())
+                {
+                    if (_pietyItem != null)
+                    {
+                        RemoveAllPietyItems(__instance);
+                        _pietyItem = null;
+                    }
+                    return;
+                }
 
                 var religion = BannerKingsConfig.Instance.ReligionsManager.GetHeroReligion(Hero.MainHero);
                 if (religion == null)
                 {
-                    if (__instance.PrimaryInfoItems != null && __instance.PrimaryInfoItems.Contains(_pietyItem))
-                        __instance.PrimaryInfoItems.Remove(_pietyItem);
-                    _pietyItem = null;
+                    if (_pietyItem != null)
+                    {
+                        RemoveAllPietyItems(__instance);
+                        _pietyItem = null;
+                    }
                     return;
                 }
 
-                int piety = (int)BannerKingsConfig.Instance.ReligionsManager.GetPiety(religion, Hero.MainHero);
-                if (_pietyItem.IntValue != piety || updateForced)
+                var item = (_pietyItem != null && __instance.PrimaryInfoItems.Contains(_pietyItem))
+                    ? _pietyItem
+                    : EnsureSinglePietyItem(__instance);
+                if (item != null)
                 {
-                    _pietyItem.IntValue = piety;
-                    _pietyItem.Value = CampaignUIHelper.GetAbbreviatedValueTextFromValue(piety);
+                    UpdatePietyItemValues(item, religion, updateForced);
                 }
-                _pietyItem.HasWarning = piety < 0;
             }
         }
     }
