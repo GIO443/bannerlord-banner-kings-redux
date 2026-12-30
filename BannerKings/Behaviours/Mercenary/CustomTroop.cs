@@ -15,10 +15,10 @@ namespace BannerKings.Behaviours.Mercenary
     {
         // Cached reflection lookups — invoked per-mercenary creation/setup so worth caching once.
         private static readonly FieldInfo BasicCharacter_Culture = AccessTools.Field(typeof(BasicCharacterObject), "_culture");
-        private static readonly FieldInfo BasicCharacter_Occupation = AccessTools.Field(typeof(BasicCharacterObject), "_occupation");
+        private static readonly FieldInfo CharacterObject_Occupation = AccessTools.Field(typeof(CharacterObject), "_occupation");
         private static readonly FieldInfo BasicCharacter_EquipmentRoster = AccessTools.Field(typeof(BasicCharacterObject), "_equipmentRoster");
         private static readonly FieldInfo BasicCharacter_DefaultCharacterSkills = AccessTools.Field(typeof(BasicCharacterObject), "DefaultCharacterSkills");
-        private static readonly PropertyInfo BasicCharacter_UpgradeTargets = AccessTools.Property(typeof(BasicCharacterObject), "UpgradeTargets");
+        private static readonly PropertyInfo CharacterObject_UpgradeTargets = AccessTools.Property(typeof(CharacterObject), "UpgradeTargets");
         private static readonly PropertyInfo BasicCharacter_DefaultFormationClass = AccessTools.Property(typeof(BasicCharacterObject), "DefaultFormationClass");
         private static readonly MethodInfo BasicCharacter_InitializeHeroBasicCharacterOnAfterLoad = AccessTools.Method(typeof(BasicCharacterObject), "InitializeHeroBasicCharacterOnAfterLoad");
         private static readonly MethodInfo BasicCharacter_SetName = AccessTools.Method(typeof(BasicCharacterObject), "SetName");
@@ -26,7 +26,7 @@ namespace BannerKings.Behaviours.Mercenary
         // v1.9.10.31 — clear hero-flag fields after the hero-init copy so
         // custom troops aren't treated as heroes in battle (would name
         // each spawned soldier on screen).
-        private static readonly FieldInfo CharacterObject_IsHero = AccessTools.Field(typeof(CharacterObject), "_isHero");
+        private static readonly FieldInfo BasicCharacter_IsBasicHero = AccessTools.Field(typeof(BasicCharacterObject), "_isBasicHero");
         private static readonly FieldInfo CharacterObject_HeroObject = AccessTools.Field(typeof(CharacterObject), "_heroObject");
 
         internal CustomTroop(CharacterObject character)
@@ -61,21 +61,21 @@ namespace BannerKings.Behaviours.Mercenary
         private void FillCharacter(CharacterObject reference)
         {
             MBObjectManager.Instance.RegisterObject(Character);
-            BasicCharacter_Culture.SetValue(Character, reference.Culture);
+            BasicCharacter_Culture?.SetValue(Character, reference.Culture);
 
             Character.Age = reference.Age;
-            BasicCharacter_InitializeHeroBasicCharacterOnAfterLoad.Invoke(Character, new object[] { (reference as BasicCharacterObject) });
+            BasicCharacter_InitializeHeroBasicCharacterOnAfterLoad?.Invoke(Character, new object[] { (reference as BasicCharacterObject) });
 
             // v1.9.10.31 — InitializeHeroBasicCharacterOnAfterLoad is a
             // hero-init path; it copies fields including (in some
-            // versions) the IsHero flag and HeroObject reference from the
-            // template. For custom troops we want a generic soldier, not
+            // versions) the _isBasicHero flag and HeroObject reference from
+            // the template. For custom troops we want a generic soldier, not
             // a hero — otherwise battle UI shows each spawned troop's
             // name floating above their head like a lord. Reflectively
             // clear both fields back to non-hero defaults right after the
             // copy. Wrapped in try-catch so a vanilla field rename
             // doesn't kill character creation.
-            try { CharacterObject_IsHero?.SetValue(Character, false); } catch { }
+            try { BasicCharacter_IsBasicHero?.SetValue(Character, false); } catch { }
             try { CharacterObject_HeroObject?.SetValue(Character, null); } catch { }
 
             BasicCharacterObject basicCharacter = (BasicCharacterObject)Character;
@@ -85,16 +85,31 @@ namespace BannerKings.Behaviours.Mercenary
             // generic-troop one. Soldier is correct for non-hero combat
             // troops; this is what vanilla recruit / militia / culture
             // troop templates use.
-            BasicCharacter_Occupation.SetValue(Character, Occupation.Soldier);
+            CharacterObject_Occupation?.SetValue(Character, Occupation.Soldier);
 
-            BasicCharacter_UpgradeTargets.SetValue(Character, new CharacterObject[0]);
+            CharacterObject_UpgradeTargets?.SetValue(Character, new CharacterObject[0]);
         }
 
         public void SetEquipment(CharacterObject characterl)
         {
+            // Equipments is saved as List<Equipment>, so Bannerlord's
+            // SaveSystem deserializes it as a plain List<Equipment> rather
+            // than MBList<Equipment>. MBEquipmentRoster._equipments requires
+            // an MBList<Equipment>, so wrap it before setting the field.
+            var mbEquipments = Equipments as MBList<Equipment>
+                ?? (Equipments != null ? new MBList<Equipment>(Equipments) : new MBList<Equipment>());
+            if (mbEquipments.Count == 0)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    mbEquipments.Add(new Equipment());
+                }
+            }
+
+            Equipments = mbEquipments;
             var newRoster = new MBEquipmentRoster();
-            MBEquipmentRoster_Equipments.SetValue(newRoster, Equipments);
-            BasicCharacter_EquipmentRoster.SetValue((BasicCharacterObject)Character, newRoster);
+            MBEquipmentRoster_Equipments?.SetValue(newRoster, mbEquipments);
+            BasicCharacter_EquipmentRoster?.SetValue((BasicCharacterObject)Character, newRoster);
         }
 
         public void SetName(TextObject text)
@@ -157,6 +172,9 @@ namespace BannerKings.Behaviours.Mercenary
 
         public void FeedEquipments(List<ItemObject> items, EquipmentIndex index)
         {
+            if (items == null || items.Count == 0) return;
+            if (Equipments == null || Equipments.Count == 0) CreateEquipments();
+
             for (int i = 0; i < Equipments.Count; i++)
             {
                 var equipment = Equipments[i];

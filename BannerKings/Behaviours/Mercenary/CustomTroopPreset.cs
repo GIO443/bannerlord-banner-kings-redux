@@ -31,6 +31,7 @@ namespace BannerKings.Behaviours.Mercenary
         public void PostInitialize()
         {
             var copy = DefaultCustomTroopPresets.Instance.GetById(StringId);
+            if (copy == null) return;
             Initialize(copy.Name, copy.Description, copy.Formation, copy.Level, copy.OneHanded, copy.TwoHanded, copy.Polearm,
                 copy.Riding, copy.Athletics, copy.Throwing, copy.Bow, copy.Crossbow, copy.ItemId);
         }
