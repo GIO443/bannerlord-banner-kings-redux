@@ -34,6 +34,9 @@ namespace BannerKings.Models.BKModels
 
         public override List<RelationsModifier> CalculateModifiers(HeroRelations heroRelations, Hero target)
         {
+            if (heroRelations == null || heroRelations.Hero == null || target == null)
+                return new List<RelationsModifier>();
+
             Hero hero = heroRelations.Hero;
             List<RelationsModifier> results = new List<RelationsModifier>(5)
             {
@@ -63,7 +66,7 @@ namespace BannerKings.Models.BKModels
 
                     if (!target.IsClanLeader)
                     {
-                        Hero leader = target.Clan.Leader;
+                        Hero leader = target.Clan?.Leader;
                         if (leader != null) results.Add(new RelationsModifier(
                             (int)(hero.GetRelation(leader) / 3f),
                             new TextObject("{=!}Relation with clan leader {LEADER}")
@@ -71,24 +74,21 @@ namespace BannerKings.Models.BKModels
                     }
                     else
                     {
-                        Kingdom kingdom = hero.Clan.Kingdom;
-                        if (kingdom != null)
+                        Kingdom kingdom = hero.Clan?.Kingdom;
+                        if (kingdom != null && target.Clan?.Kingdom == kingdom)
                         {
-                            if (target.Clan.Kingdom == kingdom)
+                            if (hero.Clan == kingdom.RulingClan)
                             {
-                                if (hero.Clan == kingdom.RulingClan)
+                                results.Add(new RelationsModifier(VassalModifier, new TextObject("{=!}Vassal")));
+                            }
+                            else if (target.Clan == kingdom.RulingClan)
+                            {
+                                ExplainedNumber justRuler = new ExplainedNumber(0f);
+                                Utils.Helpers.ApplyTraitEffect(target, DefaultTraitEffects.Instance.JustRuler, ref justRuler);
+                                if (justRuler.ResultNumber != 0f)
                                 {
-                                    results.Add(new RelationsModifier(VassalModifier, new TextObject("{=!}Vassal")));
-                                }
-                                else if (target.Clan == kingdom.RulingClan)
-                                {
-                                    ExplainedNumber justRuler = new ExplainedNumber(0f);
-                                    Utils.Helpers.ApplyTraitEffect(target, DefaultTraitEffects.Instance.JustRuler, ref justRuler);
-                                    if (justRuler.ResultNumber != 0f)
-                                    {
-                                        results.Add(new RelationsModifier((int)justRuler.ResultNumber, 
-                                            DefaultTraitEffects.Instance.JustRuler.Trait.Name));
-                                    }
+                                    results.Add(new RelationsModifier((int)justRuler.ResultNumber, 
+                                        DefaultTraitEffects.Instance.JustRuler.Trait.Name));
                                 }
                             }
                         }
@@ -100,8 +100,8 @@ namespace BannerKings.Models.BKModels
                 if (target.IsLord)
                 {
                     Settlement settlement = hero.CurrentSettlement;
-                    FeudalTitle title = BannerKingsConfig.Instance.TitleManager.GetTitle(settlement);
-                    if (title.DeFacto == hero && title.deJure != hero) 
+                    FeudalTitle title = settlement != null ? BannerKingsConfig.Instance.TitleManager.GetTitle(settlement) : null;
+                    if (title != null && title.DeFacto == hero && title.deJure != hero) 
                         results.Add(new RelationsModifier(IlegitimateFiefModifier,
                         new TextObject("{=!}Illegitimate rule of {FIEF}")
                         .SetTextVariable("FIEF", settlement.Name)));
